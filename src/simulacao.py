@@ -16,28 +16,89 @@ import re
 
 from ambiente import Ambiente
 from agentes import Drone, Intruso
-from procura import custo_aresta
-
+from procura import custo_aresta, a_estrela
+from coordenacao import PerseguicaoDireta
 # Cores
 AZUL = "\033[34m"
 VERMELHO = "\033[31m"
+LARANJA = "\033[38;2;255;140;0m"
 AMARELO = "\033[33m"
 VERDE = "\033[32m"
 ROXO = "\033[35m"
-CIANO = "\033[36m"
+AMARELO_FORTE = "\033[1;93m"
 CINZENTO = "\033[90m"
+DESTAQUE = "\033[30;103m"
+VERMELHO_FORTE = "\033[1;91m"
+VERDE_FORTE = "\033[1;92m"
+AZUL_CLARO = "\033[1;96m"
+FUNDO_DOURADO = "\033[48;2;220;170;0m"
+BRANCO = "\033[97m"
+FUNDO_VERDE = "\033[102m"
+FUNDO_VERMELHO = "\033[48;2;139;0;0m"
 RESET = "\033[0m"
 
 
-def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas):
+def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas, movimentos, nos_a_carregar, nos_com_recolha,
+                  intrusos_com_bens=()):
     # Neste momento apenas suporta o cenário 02_dinamico
 
+    def destacar(no, texto, cor_normal=""):
+        fundo = ""
+        if no in drones and no in intrusos:
+            cor = BRANCO
+            fundo = FUNDO_VERDE
+        elif no in intrusos and no in saidas:
+            cor = BRANCO
+            fundo = FUNDO_VERMELHO
+        elif no in drones and no in nos_a_carregar:
+            cor = AZUL_CLARO
+        elif no in nos_com_recolha:
+            cor = BRANCO
+            fundo = FUNDO_DOURADO
+        elif no in drones:
+            cor = AZUL
+        elif no in intrusos and intrusos[no][0] in intrusos_com_bens:
+            cor = LARANJA
+        elif no in intrusos:
+            cor = VERMELHO
+        elif no in bens:
+            cor = AMARELO
+        elif no in saidas:
+            cor = VERDE
+        else:
+            if cor_normal:
+                return (
+                    f"{texto[0]}"
+                    f"{cor_normal}{texto[1:-1]}{RESET}"
+                    f"{texto[-1]}"
+                )
+            return texto
+        return f"{fundo}{cor}{texto}{RESET}"
+
+
     letras_impressas = set()
+
+    agentes_nas_arestas = {}
+
+    for id_agente, movimento in movimentos.items(): # ciclo para identificar quais agentes estão a atravessar cada aresta
+        aresta = frozenset((movimento["origem"], movimento["destino"]))
+        agentes_nas_arestas.setdefault(aresta, []).append(id_agente) # lista de agentes a atravessar a mesma aresta
+
+    primeira_letra = next(iter(ambiente.grafo))[0]
+    colunas = [no[1:] for no in ambiente.grafo
+               if no[0] == primeira_letra]
+    print("    " + "      ".join(f"{numero:^5}" for numero in colunas))
 
     for i in ambiente.grafo:
         letra = i[0]
 
         if letra not in letras_impressas:
+            nos_linha = [no for no in ambiente.grafo if no[0] == letra]
+
+            print("   " + "     ".join(
+                destacar(no, "┌────┐") for no in nos_linha
+            ))
+            print(f"{letra}  ", end="")
             anterior = None
 
             # Ligações horizontais
@@ -47,7 +108,16 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas):
                     if anterior is not None:
                         chave = frozenset((anterior, j))
 
-                        if chave in ambiente.portas:
+                        if chave in agentes_nas_arestas:
+                            agentes = agentes_nas_arestas[chave]
+                            etiqueta = agentes[0]
+                            if len(agentes) > 1:
+                                etiqueta += "+"
+
+                            cor = (LARANJA if agentes[0] in intrusos_com_bens
+                                   else AZUL if etiqueta.startswith("D") else VERMELHO)
+                            print(f"{cor}{etiqueta:^5}{RESET}", end="")
+                        elif chave in ambiente.portas:
                             comprimento = ambiente.grafo[anterior][j] # Comprimento da aresta entre os nós
                             if ambiente.portas[chave]:
                                 print(f"{VERDE} ─{comprimento}─ {RESET}", end="")
@@ -67,27 +137,44 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas):
 
                     # Imprimir intervenientes no nó ou simplesmente o nó vazio
                     if j in drones and j in intrusos:
-                        print(f"{j}{CIANO}X{RESET}", end="")
+                        etiqueta, cor = "CAPT", BRANCO
+                    elif j in intrusos and j in saidas:
+                        etiqueta, cor = "FUGA", BRANCO
+                    elif j in intrusos and j in nos_com_recolha:
+                        etiqueta, cor = "RECL", AMARELO
                     elif j in drones:
-                        print(f"{j}{AZUL}D{RESET}", end="")
+                        etiqueta = drones[j][0]
+                        if len(drones[j]) > 1:
+                            etiqueta += "+"
+                        cor = AZUL
                     elif j in intrusos:
-                        print(f"{j}{VERMELHO}I{RESET}", end="")
+                        etiqueta = intrusos[j][0]
+                        if len(intrusos[j]) > 1:
+                            etiqueta += "+"
+                        cor = VERMELHO
                     elif j in bens:
-                        print(f"{j}{AMARELO}B{RESET}", end="")
+                        etiqueta, cor = "B", AMARELO
                     elif j in saidas:
-                        print(f"{j}{VERDE}S{RESET}", end="")
+                        etiqueta, cor = "S", VERDE
                     elif j in recargas:
-                        print(f"{j}{ROXO}R{RESET}", end="")
+                        etiqueta, cor = "R", AZUL_CLARO
                     else:
-                        print(f"{j} ", end="")
+                        etiqueta, cor = "", ""
+
+                    print(destacar(j, f"|{etiqueta:^4}|", cor), end="")
+
 
                     anterior = j
 
             print(" ")
+            print("   " + "     ".join(
+                destacar(no, "└────┘") for no in nos_linha
+            ))
             letras_impressas.add(letra)
 
             # Ligações verticais
             if letra != "F": # NOTA: NESTE MOMENTO ISTO SUPÕE QUE A ÚLTIMA LETRA É "F" !!!!!!!!!!!!!!! Alterar depois!!!!!
+                print("   ", end="")
                 for j in ambiente.grafo:
                     if j[0] == letra:
 
@@ -96,24 +183,34 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas):
 
                         chave = frozenset((j, no_baixo))
 
-                        if chave in ambiente.portas:
+                        if chave in agentes_nas_arestas:
+                            agentes = agentes_nas_arestas[chave]
+                            etiqueta = agentes[0]
+                            if len(agentes) > 1:
+                                etiqueta += "+"
+
+                            cor = (LARANJA if agentes[0] in intrusos_com_bens
+                                   else AZUL if etiqueta.startswith("D") else VERMELHO)
+                            print(f"{cor}{etiqueta:^5}{RESET}", end="")
+
+                        elif chave in ambiente.portas:
                             comprimento = ambiente.grafo[j][no_baixo] # Comprimento da aresta entre os nós
                             if ambiente.portas[chave]:
-                                print(f"{VERDE}│{comprimento}{RESET}", end="")
+                                print(f"   {VERDE}│{comprimento}{RESET}", end="")
                             else:
-                                print(f"{VERMELHO}X{comprimento}{RESET}", end="")
+                                print(f"   {VERMELHO}X{comprimento}{RESET}", end="")
                         elif chave in ambiente.barreiras:
                             comprimento = ambiente.grafo[j][no_baixo] # Comprimento da aresta entre os nós
                             if ambiente.barreiras[chave]:
-                                print(f"{AMARELO} X {comprimento}{RESET}", end="")
+                                print(f"   {AMARELO} X {comprimento}{RESET}", end="")
                             else:
-                                print(f"{AMARELO}|{comprimento}{RESET}", end="")
+                                print(f"   {AMARELO}|{comprimento}{RESET}", end="")
 
                         elif no_baixo in ambiente.grafo[j]:
                             comprimento = ambiente.grafo[j][no_baixo] # Comprimento da aresta entre os nós
-                            print(f"{CINZENTO}│{comprimento}{RESET}", end="")
+                            print(f"   {CINZENTO}│{comprimento}{RESET}", end="")
                         else:
-                            print(" ", end="")
+                            print("   ", end="")
 
                         print("      ", end="")
 
@@ -147,6 +244,11 @@ class Simulacao:
         # Agentes que estão parados porque a próxima aresta está bloqueada
         # (serve para registar o bloqueio uma só vez e, mais tarde, disparar replaneamento)
         self.bloqueados = set()
+
+
+
+        # Estratégia de coordenação dos drones
+        self.estrategia = PerseguicaoDireta()
 
     # ------------------------------------------------------------------
     # Construção a partir de um cenário JSON
@@ -240,7 +342,6 @@ class Simulacao:
             self.percursos[id_agente] = list(caminho)
         else:
             self.percursos[id_agente] = list(caminho[1:])
-        self._tentar_iniciar(id_agente)
 
     def _tentar_iniciar(self, id_agente):
         # Se o agente está parado num nó e tem percurso, começa a próxima travessia.
@@ -292,11 +393,103 @@ class Simulacao:
         for id_agente in sorted(list(self.drones) + list(self.intrusos)):
             self._tentar_iniciar(id_agente)
 
-    def passo(self):
+
+    def _atualizar_perseguicao(self):
+        drones_parados = [
+            drone for id_drone, drone in self.drones.items()
+            if id_drone not in self.movimentos
+        ]
+
+        intrusos_pendentes = [
+            intruso for id_intruso, intruso in self.intrusos.items()
+            if intruso.tempo_entrada <= self.tempo and intruso.estado == "ativo"
+        ]
+
+        self.estrategia.atualizar_conhecimento(
+            self.ambiente,
+            drones_parados,
+            intrusos_pendentes,
+            em_transito = self.movimentos
+        )
+
+        for drone in drones_parados:
+            plano = self.estrategia.decidir(self.ambiente, drone)
+
+            if plano is not None:
+                drone.tarefa = plano["alvo"]
+                self.atribuir_percurso(drone.id, plano["caminho"])
+            else:
+                drone.tarefa = None
+                self.percursos[drone.id] = []
+                self.bloqueados.discard(drone.id)
+        
+
+    def passo(self, mostrar=False):
         # Um passo de simulação (ver a ordem no topo do ficheiro).
+        self._resolver_intrusos()
+        self._atualizar_perseguicao()
+        self._iniciar_travessias()
+
         self.tempo += 1
         self._avancar_travessias()
-        self._iniciar_travessias()
+        self._resolver_intrusos()
+        
+        if mostrar:
+            self.mostrar_estado()
+
+    def _resolver_intrusos(self):
+        # cada intruso ativo que está parado num nó é verificado:
+        posicoes_drones = {
+            drone.posicao
+            for id_drone, drone in self.drones.items()
+            if id_drone not in self.movimentos
+        }
+
+        for id_intruso, intruso in self.intrusos.items():
+            if (intruso.estado != "ativo"
+                or id_intruso in self.movimentos
+                or intruso.tempo_entrada > self.tempo):
+                continue
+
+            if intruso.posicao in posicoes_drones:
+                intruso.estado = "capturado"
+                self.registo.append((self.tempo, f"{id_intruso} capturado em {intruso.posicao}"))
+            elif intruso.posicao in self.ambiente.saidas:
+                intruso.estado = "fugido"
+                self.registo.append((self.tempo, f"{id_intruso} fugiu por {intruso.posicao}"))
+            else:
+                #Recolher um primeiro bem disponivel neste nó
+                if not intruso.bens_recolhidos:
+                    for id_bem, bem in self.ambiente.bens.items():
+                        if (bem["local"] == intruso.posicao
+                                and bem["disponivel"] 
+                                and self.ambiente.recolher_bem(id_bem, intruso.posicao)):
+                            intruso.bens_recolhidos.append(id_bem)
+                            intruso.tempo_recolha = self.tempo # marca o tempo em que o bem foi recolhido
+                            self.percursos[id_intruso] = []
+                            self.registo.append((self.tempo, f"{id_intruso} recolheu o bem {id_bem} em {intruso.posicao}"))
+                            break
+
+
+                #Com um bem e sem percurso tem que pocurar uma saida
+                if (intruso.bens_recolhidos
+                    and not self.percursos.get(id_intruso)):
+                    resultado = a_estrela(
+                        self.ambiente, 
+                        intruso.posicao, 
+                        self.ambiente.saidas, 
+                        intruso.velocidade
+                    )
+                    if resultado["sucesso"]:
+                        self.atribuir_percurso(id_intruso, resultado["caminho"])
+                continue
+
+            intruso.tempo_resolucao = self.tempo # marca o tempo em que o intruso foi resolvido (capturado ou fugido)
+
+            self.percursos.pop(id_intruso, None)
+            self.bloqueados.discard(id_intruso)
+
+
 
     def tem_percursos_pendentes(self):
         # True se algum agente ainda está a atravessar uma aresta ou tem nós por visitar
@@ -307,6 +500,7 @@ class Simulacao:
         #   max_passos              -> no máximo N passos;
         #   ate_percursos_acabarem  -> pára quando já ninguém tem percurso por cumprir
         #                              (útil em demonstrações, enquanto não há captura/fuga).
+        self._resolver_intrusos()
         if mostrar:
             self.mostrar_estado()
         passos = 0
@@ -315,10 +509,12 @@ class Simulacao:
                 break
             if ate_percursos_acabarem and not self.tem_percursos_pendentes():
                 break
-            self.passo()
-            passos += 1
+
             if mostrar:
-                self.mostrar_estado()
+                input("Pressione Enter para avançar para o próximo tempo...")
+            
+            self.passo(mostrar=mostrar)
+            passos += 1
         return self.tempo
 
     # ------------------------------------------------------------------
@@ -331,27 +527,79 @@ class Simulacao:
     def mostrar_estado(self):
         print(f"\n===== Tempo: {self.tempo} =====\n")
 
-        # Agentes em trânsito não aparecem em nenhum nó: são listados por baixo do mapa
-        pos_drones = {d.posicao for i, d in self.drones.items() if i not in self.movimentos}
-        pos_intrusos = {i.posicao for k, i in self.intrusos.items()
-                        if i.estado == "ativo" and k not in self.movimentos}
-        bens = {b["local"] for b in self.ambiente.bens.values() if b["disponivel"]}
-        recargas = {e["local"] for e in self.ambiente.estacoes.values()}
-
-        if self._e_grelha():
-            imprimir_mapa(self.ambiente, pos_drones, pos_intrusos, bens,
-                          self.ambiente.saidas, recargas)
-        else:
-            print("Drones:  ", {i: d.posicao for i, d in self.drones.items()})
-            print("Intrusos:", {k: i.posicao for k, i in self.intrusos.items()})
-
         for id_agente, mov in self.movimentos.items():
             print(f"{id_agente} em movimento: {mov['origem']} -> {mov['destino']} "
                   f"faltam: {mov['tempo_restante']} passo(s)")
         print()
 
+        # Agentes em trânsito não aparecem em nenhum nó: são listados por baixo do mapa
+        pos_drones = {}
+        for id_drone, drone in self.drones.items():
+            if id_drone not in self.movimentos:
+                pos_drones.setdefault(drone.posicao, []).append(id_drone) # lista de drones no mesmo nó
+
+        pos_intrusos = {}
+        for id_intruso, intruso in self.intrusos.items():
+            resolvido_agora = ( # server para poder mostrar intrusos que acabaram de ser resolvidos (capturados/fugidos) no mesmo passo
+                getattr(intruso, "tempo_resolucao", None) == self.tempo
+            )
+            if ((intruso.estado == "ativo" or resolvido_agora)
+                    and id_intruso not in self.movimentos):
+                pos_intrusos.setdefault(intruso.posicao, []).append(id_intruso) # lista de intrusos no mesmo nó
+        bens = {b["local"] for b in self.ambiente.bens.values() if b["disponivel"]}
+        recargas = {e["local"] for e in self.ambiente.estacoes.values()}
+
+        nos_a_carregar = set()
+
+        for estacao in self.ambiente.estacoes.values():
+            id_drone = estacao["drone_a_carregar"]
+
+            if (estacao["disponivel"] 
+                and id_drone is self.drones 
+                and id_drone not in self.movimentos
+                and self.drones[id_drone].posicao == estacao["local"]):
+                nos_a_carregar.add(estacao["local"])
+
+
+        nos_com_recolha = { #Conjunto de nós onde intrusos recolheram bens neste passo
+            intruso.posicao
+            for id_intruso, intruso in self .intrusos.items()
+            if getattr(intruso, "tempo_recolha", None) ==self.tempo
+            and id_intruso not in self.movimentos
+        }
+
+        intrusos_com_bens = {
+            id_intruso for id_intruso, intruso in self.intrusos.items()
+            if intruso.estado == "ativo" and intruso.bens_recolhidos
+        }
+
+        if self._e_grelha():
+            imprimir_mapa(self.ambiente, pos_drones, pos_intrusos, bens,
+                          self.ambiente.saidas, recargas, self.movimentos, 
+                          nos_a_carregar, nos_com_recolha, intrusos_com_bens)
+            self.mostrar_legenda()
+        else:
+            print("Drones:  ", {i: d.posicao for i, d in self.drones.items()})
+            print("Intrusos:", {k: i.posicao for k, i in self.intrusos.items()})
+
+        print("\nAlvos dos drones")
+        for id_drone, drone in sorted(self.drones.items()):
+            alvo = drone.tarefa if drone.tarefa is not None else "Sem alvo"
+            print(f"  {AZUL}{id_drone}{RESET} → {alvo}")
+
+
+
     @staticmethod
     def mostrar_legenda():
-        print(f"{AZUL}D{RESET} - Drone   {VERMELHO}I{RESET} - Intruso   "
-              f"{CIANO}X{RESET} - Drone e intruso no mesmo nó   {AMARELO}B{RESET} - Bem   "
-              f"{VERDE}S{RESET} - Saída   {ROXO}R{RESET} - Recarga")
+        print(f"{AZUL}DR{RESET} - Drone   {VERMELHO}IN{RESET} - Intruso   "
+              f"{LARANJA}IN{RESET} - Intruso com bem, a fugir   "
+              f"{AMARELO}B{RESET} - Bem   {VERDE}S{RESET} - Saída   "
+              f"{AZUL_CLARO}R{RESET} - Estação de recarga")
+        print(f"{FUNDO_VERDE}{BRANCO}CAPT{RESET} - Intruso capturado   "
+              f"{FUNDO_VERMELHO}{BRANCO}FUGA{RESET} - Intruso fugido   "
+              f"{FUNDO_DOURADO}{BRANCO} I {RESET} - Intruso recolheu um bem   "
+              f"{AZUL_CLARO}D{RESET} - Drone a carregar")
+        print(f"{CINZENTO}─3─{RESET} - Ligação e comprimento   "
+              f"{VERDE}─3─{RESET} - Porta aberta   "
+              f"{VERMELHO}X3{RESET} - Porta fechada   "
+              f"{AMARELO}─3─ / X3{RESET} - Barreira inativa / ativa")

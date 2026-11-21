@@ -419,7 +419,7 @@
     },
     {
       "id": "DR2",
-      "posicao": "E2",
+      "posicao": "F1",
       "velocidade": 2,
       "energia_atual": 100,
       "energia_max": 100,
@@ -451,7 +451,7 @@
   "intrusos": [
     {
       "id": "IN1",
-      "posicao": "B6",
+      "posicao": "A1",
       "velocidade": 1,
       "perfil": "recolhedor",
       "bens_recolhidos": [],
@@ -460,7 +460,7 @@
     },
     {
       "id": "IN2",
-      "posicao": "F4",
+      "posicao": "F6",
       "velocidade": 2,
       "perfil": "oportunista",
       "bens_recolhidos": [],

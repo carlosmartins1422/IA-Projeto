@@ -31,14 +31,15 @@ class PerseguicaoDireta:
         # (Decisão da Fase 1: se um drone deteta, todos ficam a saber.)
         self.conhecimento = {}
 
-    def atualizar_conhecimento(self, ambiente, drones, intrusos):
+    def atualizar_conhecimento(self, ambiente, drones, intrusos, em_transito=()):
         # 1) Deteção: um intruso ativo é detetado se algum drone o vê dentro do seu alcance.
         ativos = {i.id: i for i in intrusos if i.estado == "ativo"}
         detetados = {}
         for drone in drones:
             visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
             for id_intruso, intruso in ativos.items():
-                if intruso.posicao in visiveis:
+                if (id_intruso not in em_transito # intruso em transito (ainda não chegou ao destino) não é detetado
+                    and intruso.posicao in visiveis):
                     detetados[id_intruso] = intruso.posicao
 
         # 2) Esquecer intrusos que já não estão ativos (capturados ou fugidos)

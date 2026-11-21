@@ -27,3 +27,46 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
    (Atenção: uma simulação sem intrusos ativos está terminada à partida.)
 
 7) Desempate: agentes processados por ordem de id.
+
+--Carlos--
+8) A ordem atual substitui a descrita no ponto 3:
+   resolver encontros/recolha -> atualizar deteção e perseguição -> iniciar movimentos
+   -> tempo += 1 -> atualizar chegadas -> resolver encontros/recolha -> mostrar mapa.
+   O mapa mostra quem acabou de chegar antes da próxima partida, sem adicionar espera.
+
+9) O alcance de deteção conta arestas abertas, não os seus comprimentos.
+   Portas fechadas e barreiras ativas bloqueiam essa passagem da deteção.
+   Nesta versão, só drones parados observam intrusos que estejam num nó.
+   Se um drone detetar um intruso, todos ficam a conhecer a posição.
+
+10) Cada drone parado escolhe o intruso conhecido com menor custo de deslocação
+    e recalcula o percurso com A*. Em trânsito, termina a aresta antes de decidir.
+    Vários drones podem perseguir o mesmo intruso (estratégia de referência).
+    Sem alvo conhecido alcançável, o drone fica parado; a patrulha ainda falta.
+
+11) Ao perder contacto, mantém-se a última posição conhecida do intruso.
+    A pista é esquecida quando um drone chega lá sem o encontrar, ou quando o
+    intruso deixa de estar ativo.
+
+12) A captura só acontece num nó, com drone e intruso fora de trânsito.
+    Se houver captura e saída no mesmo instante, a captura tem prioridade.
+    O intruso passa a "capturado" ou "fugido" e o seu percurso é cancelado.
+    O objeto fica guardado para estatísticas. O drone continua na missão.
+
+13) Os intrusos procuram inicialmente o bem disponível alcançável de menor custo
+    temporal. Ao chegar, recolhem um primeiro bem, que deixa de estar disponível,
+    e guardam o seu ID em bens_recolhidos. A recolha não gasta um passo adicional.
+    Depois procuram a saída de menor custo temporal para fugir.
+    Por enquanto, os dois perfis usam este mesmo comportamento.
+
+14) Captura, fuga e recolha são destacadas no mapa no instante do acontecimento.
+    Intrusos resolvidos deixam de aparecer nos tempos seguintes.
+    Um intruso que transporta um bem aparece a laranja.
+    O Enter controla apenas a apresentação, não o tempo simulado.
+
+15) Continua pendente: patrulha, energia e recarga, eventos automáticos do mapa,
+    comportamentos diferentes por perfil e escolher outro bem se o primeiro
+    tiver sido recolhido por outro intruso. Já há replaneamento na perseguição,
+    mas ainda falta o tratamento completo de bloqueios para todos os agentes.
+
+-----
