@@ -405,12 +405,20 @@ class Simulacao:
             if intruso.tempo_entrada <= self.tempo and intruso.estado == "ativo"
         ]
 
-        self.estrategia.atualizar_conhecimento(
+        detetados = self.estrategia.atualizar_conhecimento(
             self.ambiente,
             drones_parados,
             intrusos_pendentes,
             em_transito = self.movimentos
         )
+        
+        #guarda o instante da primeira detexao de cada intruso
+        for id_intruso, posicao in detetados.items():
+            intruso = self.intrusos[id_intruso]
+            if intruso.primeira_detecao is None:
+                intruso.primeira_detecao = self.tempo
+                self.registo.append((self.tempo,
+                                     f"{id_intruso} detetado pela primeira vez em {posicao}"))
 
         for drone in drones_parados:
             plano = self.estrategia.decidir(self.ambiente, drone)
@@ -431,19 +439,77 @@ class Simulacao:
         self._iniciar_travessias()
 
         self.tempo += 1
+        self._capturar_em_corredores()
         self._avancar_travessias()
         self._resolver_intrusos()
         
         if mostrar:
             self.mostrar_estado()
+            
+            
+    def _capturar_em_corredores(self):
+        #drone e intruso na mesma aresta, em sentidos contrarios
+        #cruzam-se no corredor, entao intruso e capturado
+        for id_intruso, intruso in self.intrusos.items():
+            mov_intruso = self.movimentos.get(id_intruso)
+            if intruso.estado != "ativo" or mov_intruso is None:
+                continue # so interessam intrusos ativos 
+            
+            for id_drone in self.drones:
+                mov_drone = self.movimentos.get(id_drone)
+                if(mov_drone is not None 
+                    and mov_drone["origem"] == mov_intruso["destino"]
+                    and mov_drone["destino"] == mov_intruso["origem"]):
+                    intruso.estado = "capturado"
+                    intruso.tempo_resolucao = self.tempo
+                    intruso.capturado_por = id_drone
+                    #o intruso para, ou seja, cancela a travessia e o resto do percurso
+                    del self.movimentos[id_intruso]
+                    self.percursos.pop(id_intruso, None)
+                    self.bloqueados.discard(id_intruso)
+                    self.registo.append((
+                        self.tempo,
+                        f"{id_intruso} capturado por {id_drone} no corredor "
+                        f"{mov_intruso['origem']}--{mov_intruso['destino']}"
+                    ))
+                    break
+    
+    
+    def _locais_bens_disponiveis(self):
+        #nos onde ainda ha um bem por recolher
+        return {bem["local"] for bem in self.ambiente.bens.values() if bem["disponivel"]}
+    
+    
+    def _planear_intruso(self, id_intruso):
+        #escolhe o prox destino de um intruso parado num no:
+        # - se houver bem, entao o vai para ele pelo caminho mais rapido de alcancar
+        # - cc vai para a saida pelo caminho mais rapido
+        intruso = self.intrusos[id_intruso]
+        resultado = None
+        
+        if not intruso.bens_recolhidos:
+            locais = self._locais_bens_disponiveis()
+            if locais :
+                resultado = a_estrela(self.ambiente, intruso.posicao, locais, intruso.velocidade)
+              
+        objetivo = "bem"    
+        if resultado is None or not resultado["sucesso"]:
+            resultado = a_estrela(self.ambiente, intruso.posicao, self.ambiente.saidas, intruso.velocidade)
+            objetivo = "saida"            
+            
+        if resultado["sucesso"]:
+            intruso.objetivo = objetivo
+            self.atribuir_percurso(id_intruso, resultado["caminho"])
+                
+                    
 
+    
     def _resolver_intrusos(self):
-        # cada intruso ativo que está parado num nó é verificado:
-        posicoes_drones = {
-            drone.posicao
-            for id_drone, drone in self.drones.items()
-            if id_drone not in self.movimentos
-        }
+        drones_por_posicao = {}
+        
+        for id_drone, drone in self.drones.items():
+            if id_drone not in self.movimentos:
+                drones_por_posicao.setdefault(drone.posicao, id_drone)#guarda o primeiro drone de cada posicao
 
         for id_intruso, intruso in self.intrusos.items():
             if (intruso.estado != "ativo"
@@ -451,8 +517,9 @@ class Simulacao:
                 or intruso.tempo_entrada > self.tempo):
                 continue
 
-            if intruso.posicao in posicoes_drones:
+            if intruso.posicao in drones_por_posicao:
                 intruso.estado = "capturado"
+                intruso.capturado_por = drones_por_posicao[intruso.posicao]
                 self.registo.append((self.tempo, f"{id_intruso} capturado em {intruso.posicao}"))
             elif intruso.posicao in self.ambiente.saidas:
                 intruso.estado = "fugido"
@@ -470,18 +537,19 @@ class Simulacao:
                             self.registo.append((self.tempo, f"{id_intruso} recolheu o bem {id_bem} em {intruso.posicao}"))
                             break
 
-
-                #Com um bem e sem percurso tem que pocurar uma saida
-                if (intruso.bens_recolhidos
-                    and not self.percursos.get(id_intruso)):
-                    resultado = a_estrela(
-                        self.ambiente, 
-                        intruso.posicao, 
-                        self.ambiente.saidas, 
-                        intruso.velocidade
-                    )
-                    if resultado["sucesso"]:
-                        self.atribuir_percurso(id_intruso, resultado["caminho"])
+                
+                #decidir se o intruso precisa de um novo destino
+                precisa_de_plano = not self.percursos.get(id_intruso)
+                
+                if intruso.objetivo == "bem" and self.percursos.get(id_intruso):
+                    destino = self.percursos[id_intruso][-1] # e o ultimo no do percurso, ou seja, o destino final
+                    if destino not in self._locais_bens_disponiveis():
+                        precisa_de_plano = True
+                        self.registo.append((self.tempo,
+                                             f"{id_intruso} muda de destino: já nao ha bem em {destino}"))
+                        
+                if precisa_de_plano:
+                    self._planear_intruso(id_intruso)
                 continue
 
             intruso.tempo_resolucao = self.tempo # marca o tempo em que o intruso foi resolvido (capturado ou fugido)
@@ -494,6 +562,67 @@ class Simulacao:
     def tem_percursos_pendentes(self):
         # True se algum agente ainda está a atravessar uma aresta ou tem nós por visitar
         return bool(self.movimentos) or any(self.percursos.values())
+    
+    def resultados(self):
+    # Resumo da missão (métricas decididas na Fase 1).
+    # Devolve um dicionário: o main.py mostra-o e, na Fase 5, as
+    # experiências vão guardá-lo como uma linha de CSV.
+        valor_bem = {id_bem: bem["valor"] for id_bem, bem in self.ambiente.bens.items()}
+
+        por_intruso = {}
+        for id_intruso, intruso in self.intrusos.items():
+            if intruso.tempo_entrada > self.tempo:
+                continue   # ainda não tinha entrado: não conta
+            if intruso.estado == "ativo":
+                estado = "nao_resolvido"   # o tempo acabou antes de ser capturado ou fugir
+            else:
+                estado = intruso.estado
+            tempo_ate_resolver = None
+            if intruso.tempo_resolucao is not None:
+                tempo_ate_resolver = intruso.tempo_resolucao - intruso.tempo_entrada
+            tempo_ate_detecao = None
+            if intruso.primeira_detecao is not None:
+                tempo_ate_detecao = intruso.primeira_detecao - intruso.tempo_entrada
+            por_intruso[id_intruso] = {
+                "estado": estado,
+                "tempo_ate_resolver": tempo_ate_resolver,
+                "tempo_ate_detecao": tempo_ate_detecao,
+                "capturado_por": intruso.capturado_por,
+                "bens": list(intruso.bens_recolhidos),
+                "valor_bens": sum(valor_bem[b] for b in intruso.bens_recolhidos),
+            }
+        capturados = [d for d in por_intruso.values() if d["estado"] == "capturado"]
+        fugidos = [d for d in por_intruso.values() if d["estado"] == "fugido"]
+        nao_resolvidos = [d for d in por_intruso.values() if d["estado"] == "nao_resolvido"]
+        total = len(por_intruso)
+        if total > 0 and len(capturados) == total:
+            resultado = "sucesso total"
+        elif capturados:
+            resultado = "sucesso parcial"
+        else:
+            resultado = "falha"
+        tempos_captura = [d["tempo_ate_resolver"] for d in capturados]
+        tempos_detecao = [d["tempo_ate_detecao"] for d in por_intruso.values()
+                          if d["tempo_ate_detecao"] is not None]
+        return {
+            "resultado": resultado,
+            "duracao": self.tempo,
+            "total_intrusos": total,
+            "capturados": len(capturados),
+            "fugidos": len(fugidos),
+            "nao_resolvidos": len(nao_resolvidos),
+            "taxa_captura": len(capturados) / total if total else None,
+            "tempo_captura_medio": (sum(tempos_captura) / len(tempos_captura)
+                                    if tempos_captura else None),
+            "tempo_detecao_medio": (sum(tempos_detecao) / len(tempos_detecao)
+                                    if tempos_detecao else None),
+            "valor_perdido": sum(d["valor_bens"] for d in fugidos),
+            "valor_recuperado": sum(d["valor_bens"] for d in capturados),
+            "valor_em_posse": sum(d["valor_bens"] for d in nao_resolvidos),
+            "valor_nunca_recolhido": sum(b["valor"] for b in self.ambiente.bens.values()
+                                         if b["disponivel"]),
+            "intrusos": por_intruso,
+        }
 
     def executar(self, mostrar=False, max_passos=None, ate_percursos_acabarem=False):
         # Corre até terminou() e devolve o tempo final. Paragens opcionais:

@@ -13,6 +13,31 @@ from simulacao import Simulacao
 from procura import a_estrela
 
 
+def mostrar_resultados(r):
+    def texto(valor, formato="{:.1f}"):
+        return "-" if valor is None else formato.format(valor)
+
+    print("\n--- Resultados da missão ---\n\n")
+    print(f"Resultado: {r['resultado']}   (duração: {r['duracao']} passos)")
+    print(f"Intrusos: {r['total_intrusos']}   capturados: {r['capturados']}   "
+          f"fugidos: {r['fugidos']}   não resolvidos: {r['nao_resolvidos']}   "
+          f"taxa de captura: {texto(r['taxa_captura'], '{:.0%}')}")
+    print(f"Tempo médio de captura: {texto(r['tempo_captura_medio'])}   "
+          f"tempo médio até deteção: {texto(r['tempo_detecao_medio'])}")
+    print(f"Valor dos bens: perdido {r['valor_perdido']}   recuperado {r['valor_recuperado']}   "
+          f"em posse {r['valor_em_posse']}   nunca recolhido {r['valor_nunca_recolhido']}")
+
+    for id_intruso, d in r["intrusos"].items():
+        print(f"  {id_intruso}: {d['estado']}"
+              f" | resolvido ao fim de {texto(d['tempo_ate_resolver'], '{}')} passos"
+              f" | detetado ao fim de {texto(d['tempo_ate_detecao'], '{}')}"
+              f" | capturado por {texto(d['capturado_por'], '{}')}"
+              f" | bens {d['bens']} (valor {d['valor_bens']})")
+        
+    print("\n\n")
+
+
+
 def main():
     caminho = sys.argv[1] if len(sys.argv) > 1 else "cenarios/02_dinamico.json"
     sim = Simulacao.carregar(caminho)
@@ -31,30 +56,13 @@ def main():
             sim.atribuir_percurso(drone.id, plano["caminho"])
                         
             print (f"Drone {drone.id} vai perseguir intruso {plano['alvo']}" 
-                   f"até {plano['destino']}, custo={plano['custo']}"
+                   f" até {plano['destino']}, custo={plano['custo']}"
                                          )
         else:
             drone.tarefa = None
             print(f"Drone {drone.id} não tem alvos conhecidos ou alcançáveis.")
 
             
-    locais_bens = { # guarda os locais dos bens disponíveis
-        bem["local"]
-        for bem in sim.ambiente.bens.values()
-        if bem["disponivel"]
-    }
-
-    for intruso in sim.intrusos.values():
-        resultado = a_estrela(
-            sim.ambiente, 
-            intruso.posicao, 
-            locais_bens, 
-            intruso.velocidade
-        )
-
-        if resultado["sucesso"]:
-            sim.atribuir_percurso(intruso.id, resultado["caminho"])
-
     sim.executar(mostrar=True, ate_percursos_acabarem=True)
 
     input("Pressione Enter para ver os registos...")
@@ -64,6 +72,7 @@ def main():
     for tempo, texto in sim.registo:
         print(f"t={tempo:>3}  {texto}")
 
+    mostrar_resultados(sim.resultados())
 
 if __name__ == "__main__":
     main()

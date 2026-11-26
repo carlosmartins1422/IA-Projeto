@@ -69,4 +69,13 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
     tiver sido recolhido por outro intruso. Já há replaneamento na perseguição,
     mas ainda falta o tratamento completo de bloqueios para todos os agentes.
 
+
+16) No fim da missão, resultados() resume: estado final de cada intruso
+    (capturado, fugido ou não resolvido), tempos até captura e até deteção
+    (contados a partir da entrada), drone que capturou, taxa de captura,
+    resultado (sucesso total/parcial/falha) e valor dos bens perdidos,
+    recuperados, em posse e nunca recolhidos. Devolve um dicionário para
+    ser usado também nas experiências (Fase 5).
+
+    
 -----

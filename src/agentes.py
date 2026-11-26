@@ -62,3 +62,6 @@ class Intruso:
 
         # Objetivo atual do intruso
         self.objetivo = None
+        self.primeira_detecao = None#instante em q foi visto pela primeira vez
+        self.tempo_resolucao = None#instante em q foi capturado ou fugiu
+        self.capturado_por = None#id do drone q o capturou
