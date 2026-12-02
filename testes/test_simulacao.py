@@ -36,8 +36,8 @@ def intruso(id, pos, velocidade=1, perfil="recolhedor"):
     return Intruso(id, pos, velocidade, perfil)
 
 
-def sim(drones=(), intrusos=(), duracao=100, ambiente=None):
-    return Simulacao(ambiente or mapa(), list(drones), list(intrusos), duracao)
+def sim(drones=(), intrusos=(), duracao=100, ambiente=None, perseguicao= False):
+    return Simulacao(ambiente or mapa(), list(drones), list(intrusos), duracao, perseguicao=perseguicao)
 
 
 class TestTempo(unittest.TestCase):
@@ -86,20 +86,22 @@ class TestVelocidade(unittest.TestCase):
         self.assertEqual(s.tempo, custo_caminho(s.ambiente, r["caminho"], 2))
 
     def test_velocidades_diferentes_chegam_em_tempos_diferentes(self):
-        s = sim([drone("DR1", "A", 3)], [intruso("IN1", "A", 1)])
+        # Dois drones (um intruso no mesmo nó de um drone seria logo capturado)
+        s = sim([drone("DR1", "A", 3), drone("DR2", "A", 1)])
         s.atribuir_percurso("DR1", ["A", "B"])
-        s.atribuir_percurso("IN1", ["A", "B"])
+        s.atribuir_percurso("DR2", ["A", "B"])
         s.passo()
         self.assertEqual(s.drones["DR1"].posicao, "B")       # 1 passo
-        self.assertEqual(s.intrusos["IN1"].posicao, "A")     # ainda a andar
+        self.assertEqual(s.drones["DR2"].posicao, "A")       # ainda a andar
         s.passo()
         s.passo()
-        self.assertEqual(s.intrusos["IN1"].posicao, "B")     # 3 passos
+        self.assertEqual(s.drones["DR2"].posicao, "B")       # 3 passos
 
     def test_intruso_e_drone_movem_se_em_simultaneo(self):
         s = sim([drone("DR1", "D")], [intruso("IN1", "A")])
         s.atribuir_percurso("DR1", ["D", "C"])
         s.atribuir_percurso("IN1", ["A", "B"])
+        s.passo()# as travessias comecam no passo seguinte, todas ao mesmo tempo
         self.assertEqual(set(s.movimentos), {"DR1", "IN1"})
 
 
@@ -126,6 +128,7 @@ class TestPercursos(unittest.TestCase):
     def test_ponto_de_decisao_em_transito_e_o_destino(self):
         s = sim([drone("DR1", "A")], [intruso("IN1", "D")])
         s.atribuir_percurso("DR1", ["A", "B"])
+        s.passo()
         self.assertEqual(s.ponto_de_decisao("DR1"), "B")
         # novo percurso a meio da aresta: tem de começar em B
         s.atribuir_percurso("DR1", ["B", "C"])
@@ -197,6 +200,59 @@ class TestFim(unittest.TestCase):
         s = sim([drone("DR1", "A")], [intruso("IN1", "D")], duracao=50)
         self.assertEqual(s.executar(max_passos=4), 4)
 
+
+class TestEventos(unittest.TestCase):
+    def mapa_eventos(self, com_alternativa):
+        # A --3-- B --4-- C --2-- D(saída)      (porta em B-C)
+        # com_alternativa: ligação extra A --10-- D, para B-C poder fechar
+        a = mapa()
+        a.adicionar_saida("D")
+        if com_alternativa:
+            a.adicionar_ligacao("A", "D", 10)
+        return a
+
+    def com_eventos(self, ambiente, eventos):
+        return Simulacao(ambiente, [], [], 100, perseguicao=False, eventos=eventos)
+
+    def test_porta_fecha_no_instante_do_evento(self):
+        ev = [{"tempo": 2, "tipo": "porta", "origem": "B", "destino": "C", "aberta": False}]
+        s = self.com_eventos(self.mapa_eventos(True), ev)
+        porta = frozenset(("B", "C"))
+        s.passo()
+        self.assertTrue(s.ambiente.portas[porta])      # t=1: ainda aberta
+        s.passo()
+        self.assertFalse(s.ambiente.portas[porta])     # t=2: fechou
+        self.assertIn((2, "porta B-C fechou"), s.registo)
+
+    def test_evento_que_corta_a_evacuacao_e_recusado(self):
+        # Sem a ligação A-D, fechar B-C deixava A e B sem caminho para a saída
+        ev = [{"tempo": 1, "tipo": "porta", "origem": "B", "destino": "C", "aberta": False}]
+        s = self.com_eventos(self.mapa_eventos(False), ev)
+        s.passo()
+        self.assertTrue(s.ambiente.portas[frozenset(("B", "C"))])   # continua aberta
+        self.assertTrue(any("recusado" in t for _, t in s.registo))
+
+    def test_evento_sem_efeito(self):
+        ev = [{"tempo": 1, "tipo": "porta", "origem": "B", "destino": "C", "aberta": True}]
+        s = self.com_eventos(self.mapa_eventos(True), ev)
+        s.passo()
+        self.assertTrue(any("sem efeito" in t for _, t in s.registo))
+
+    def test_barreira_ativa_e_desativa(self):
+        a = self.mapa_eventos(True)
+        a.adicionar_barreira("C", "D", False)
+        ev = [{"tempo": 1, "tipo": "barreira", "origem": "C", "destino": "D", "ativa": True},
+              {"tempo": 3, "tipo": "barreira", "origem": "C", "destino": "D", "ativa": False}]
+        s = self.com_eventos(a, ev)
+        s.passo()
+        self.assertTrue(s.ambiente.barreiras[frozenset(("C", "D"))])
+        s.passo()
+        s.passo()
+        self.assertFalse(s.ambiente.barreiras[frozenset(("C", "D"))])
+
+    def test_cenario_dinamico_carrega_os_eventos(self):
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
+        self.assertEqual(len(s.eventos), 7)
 
 class TestRepetibilidade(unittest.TestCase):
     def test_duas_execucoes_iguais_dao_o_mesmo_registo(self):

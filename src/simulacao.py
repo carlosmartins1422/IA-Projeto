@@ -218,7 +218,7 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas, movimentos
 
 
 class Simulacao:
-    def __init__(self, ambiente, drones, intrusos, duracao_maxima=100):
+    def __init__(self, ambiente, drones, intrusos, duracao_maxima=100, perseguicao = True, eventos=()):
         self.ambiente = ambiente
 
         # Dicionários id -> objeto, guardados por ordem de id (desempate da Fase 1)
@@ -248,7 +248,11 @@ class Simulacao:
 
 
         # Estratégia de coordenação dos drones
-        self.estrategia = PerseguicaoDireta()
+        #false = os drones so seguem percursos dados a mao (util nos testes)
+        self.estrategia = PerseguicaoDireta() if perseguicao else None
+        
+        # Eventos do edifício ainda por aplicar (portas/barreiras), por ordem de tempo
+        self.eventos = sorted(eventos, key=lambda e: e["tempo"])
 
     # ------------------------------------------------------------------
     # Construção a partir de um cenário JSON
@@ -282,7 +286,9 @@ class Simulacao:
         ]
 
         duracao = dados["parametros"].get("duracao_maxima") or 100
-        return cls(ambiente, drones, intrusos, duracao)
+        
+        eventos = dados.get("eventos", [])
+        return cls(ambiente, drones, intrusos, duracao, eventos= eventos)
 
     # ------------------------------------------------------------------
     # Consultas auxiliares
@@ -395,6 +401,9 @@ class Simulacao:
 
 
     def _atualizar_perseguicao(self):
+        if self.estrategia is None :
+            return# sem estrategia os drones nao decidem sozinhos
+        
         drones_parados = [
             drone for id_drone, drone in self.drones.items()
             if id_drone not in self.movimentos
@@ -439,6 +448,7 @@ class Simulacao:
         self._iniciar_travessias()
 
         self.tempo += 1
+        self._aplicar_eventos()
         self._capturar_em_corredores()
         self._avancar_travessias()
         self._resolver_intrusos()
@@ -446,6 +456,50 @@ class Simulacao:
         if mostrar:
             self.mostrar_estado()
             
+    def _locais_sem_saida(self):
+        # Conjunto dos nós que NÃO têm caminho (com as ligações abertas agora) até uma saída
+        return {no for no in self.ambiente.grafo if not self.ambiente.existe_rota_saida(no)}
+
+    def _alterar_ligacao(self, evento, valor):
+        if evento["tipo"] == "porta":
+            self.ambiente.alterar_porta(evento["origem"], evento["destino"], valor)
+        else:
+            self.ambiente.alterar_barreira(evento["origem"], evento["destino"], valor)
+
+    def _aplicar_eventos(self):
+        # Aplica os eventos agendados para este instante (ou já atrasados).
+        while self.eventos and self.eventos[0]["tempo"] <= self.tempo:
+            evento = self.eventos.pop(0)
+            tipo = evento["tipo"]
+            ligacao = f"{evento['origem']}-{evento['destino']}"
+            chave = frozenset((evento["origem"], evento["destino"]))
+
+            if tipo == "porta":
+                novo = evento["aberta"]
+                antigo = self.ambiente.portas.get(chave)
+            else:
+                novo = evento["ativa"]
+                antigo = self.ambiente.barreiras.get(chave)
+
+            if antigo == novo:
+                self.registo.append((self.tempo, f"{tipo} {ligacao}: evento sem efeito (já estava assim)"))
+                continue
+
+            sem_saida_antes = self._locais_sem_saida()
+            self._alterar_ligacao(evento, novo)
+
+            # Garantia do enunciado: o evento não pode deixar locais sem rota de evacuação
+            if self._locais_sem_saida() - sem_saida_antes:
+                self._alterar_ligacao(evento, antigo)   # desfazer
+                self.registo.append((self.tempo, f"{tipo} {ligacao}: evento recusado "
+                                                 f"(deixaria locais sem rota de evacuação)"))
+                continue
+
+            if tipo == "porta":
+                texto = "abriu" if novo else "fechou"
+            else:
+                texto = "ativada" if novo else "desativada"
+            self.registo.append((self.tempo, f"{tipo} {ligacao} {texto}"))
             
     def _capturar_em_corredores(self):
         #drone e intruso na mesma aresta, em sentidos contrarios
@@ -629,6 +683,7 @@ class Simulacao:
         #   max_passos              -> no máximo N passos;
         #   ate_percursos_acabarem  -> pára quando já ninguém tem percurso por cumprir
         #                              (útil em demonstrações, enquanto não há captura/fuga).
+        self._aplicar_eventos()#eventos marcados para o instante 0
         self._resolver_intrusos()
         if mostrar:
             self.mostrar_estado()
