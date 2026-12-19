@@ -575,7 +575,7 @@ class Simulacao:
                 intruso.estado = "capturado"
                 intruso.capturado_por = drones_por_posicao[intruso.posicao]
                 self.registo.append((self.tempo, f"{id_intruso} capturado em {intruso.posicao}"))
-            elif intruso.posicao in self.ambiente.saidas:
+            elif intruso.posicao in self.ambiente.saidas and intruso.objetivo == "saida":
                 intruso.estado = "fugido"
                 self.registo.append((self.tempo, f"{id_intruso} fugiu por {intruso.posicao}"))
             else:
@@ -601,7 +601,12 @@ class Simulacao:
                         precisa_de_plano = True
                         self.registo.append((self.tempo,
                                              f"{id_intruso} muda de destino: já nao ha bem em {destino}"))
-                        
+                if id_intruso in self.bloqueados:
+                    precisa_de_plano = True
+                    self.bloqueados.discard(id_intruso)
+                    self.registo.append((self.tempo, f"{id_intruso} replaneia: caminho bloqueado em {intruso.posicao}"))   
+                    
+                      
                 if precisa_de_plano:
                     self._planear_intruso(id_intruso)
                 continue

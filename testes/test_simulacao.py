@@ -254,6 +254,26 @@ class TestEventos(unittest.TestCase):
         s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
         self.assertEqual(len(s.eventos), 7)
 
+
+class TestReplaneamentoIntrusos(unittest.TestCase):
+    def test_intruso_bloqueado_procura_outro_caminho(self):
+        # A --3-- B --4-- C(BEM1) --2-- D, porta em B-C, ligação extra A --10-- D
+        # e saída S ligada a C (assim o desvio B-A-D-C não passa por nenhuma saída)
+        a = mapa()
+        a.adicionar_ligacao("A", "D", 10)
+        a.adicionar_ligacao("C", "S", 1)
+        a.adicionar_saida("S")
+        a.adicionar_bem("BEM1", "C", 100)
+        s = sim([], [intruso("IN1", "B")], ambiente=a)
+        s.atribuir_percurso("IN1", ["B", "C"])
+        s.intrusos["IN1"].objetivo = "bem"
+        s.ambiente.alterar_porta("B", "C", False)   # a porta fecha à frente do intruso
+        s.executar()
+        self.assertTrue(any("IN1 replaneia" in t for _, t in s.registo))
+        self.assertEqual(s.intrusos["IN1"].bens_recolhidos, ["BEM1"])   # chegou por B-A-D-C
+        self.assertEqual(s.intrusos["IN1"].estado, "fugido")
+
+
 class TestRepetibilidade(unittest.TestCase):
     def test_duas_execucoes_iguais_dao_o_mesmo_registo(self):
         def correr():
