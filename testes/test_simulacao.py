@@ -274,6 +274,70 @@ class TestReplaneamentoIntrusos(unittest.TestCase):
         self.assertEqual(s.intrusos["IN1"].estado, "fugido")
 
 
+class TestPerfisIntrusos(unittest.TestCase):
+    def mapa_dois_bens(self):
+        # B(BB=10) --1-- A --1-- M --1-- C(BC=100) --1-- S(saída)
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B", 1)
+        a.adicionar_ligacao("A", "M", 1)
+        a.adicionar_ligacao("M", "C", 1)
+        a.adicionar_ligacao("C", "S", 1)
+        a.adicionar_saida("S")
+        a.adicionar_bem("BB", "B", 10)
+        a.adicionar_bem("BC", "C", 100)
+        return a
+
+    def mapa_com_drone(self):
+        # Dois caminhos de A até à saída S:
+        #   A --1-- B --1-- X(BEMX) --1-- S        (drone parado em B)
+        #   A --1-- C --1-- D --1-- E --1-- S      (caminho seguro, mais longo)
+        a = Ambiente()
+        for u, v in [("A", "B"), ("B", "X"), ("X", "S"),
+                     ("A", "C"), ("C", "D"), ("D", "E"), ("E", "S")]:
+            a.adicionar_ligacao(u, v, 1)
+        a.adicionar_saida("S")
+        a.adicionar_bem("BEMX", "X", 100)
+        return a
+
+    def test_perfil_desconhecido_e_rejeitado(self):
+        with self.assertRaises(ValueError):
+            intruso("IN1", "A", perfil="ninja")
+
+    def test_recolhedor_leva_dois_bens_comecando_pelo_mais_rentavel(self):
+        # BC: 100 em 2 passos (50/passo) é melhor do que BB: 10 em 1 passo
+        s = sim([], [intruso("IN1", "A", perfil="recolhedor")], ambiente=self.mapa_dois_bens())
+        s.executar()
+        self.assertEqual(s.intrusos["IN1"].bens_recolhidos, ["BC", "BB"])
+        self.assertEqual(s.intrusos["IN1"].estado, "fugido")
+
+    def test_oportunista_leva_so_o_bem_mais_perto(self):
+        s = sim([], [intruso("IN1", "A", perfil="oportunista")], ambiente=self.mapa_dois_bens())
+        s.executar()
+        self.assertEqual(s.intrusos["IN1"].bens_recolhidos, ["BB"])
+        self.assertEqual(s.intrusos["IN1"].estado, "fugido")
+
+    def test_recolhedor_ignora_o_drone_e_e_capturado(self):
+        s = sim([drone("DR1", "B")], [intruso("IN1", "A", perfil="recolhedor")],
+                ambiente=self.mapa_com_drone())
+        s.executar()
+        self.assertEqual(s.intrusos["IN1"].estado, "capturado")
+
+    def test_oportunista_ve_drone_perto_desiste_e_foge_pelo_caminho_seguro(self):
+        s = sim([drone("DR1", "B")], [intruso("IN1", "A", perfil="oportunista")],
+                ambiente=self.mapa_com_drone())
+        s.executar()
+        self.assertEqual(s.intrusos["IN1"].estado, "fugido")
+        self.assertEqual(s.intrusos["IN1"].bens_recolhidos, [])
+        self.assertTrue(any("desiste e foge" in t for _, t in s.registo))
+
+    def test_intruso_ve_drones_dentro_do_alcance(self):
+        s = sim([drone("DR1", "C")], [intruso("IN1", "A")])   # A-B-C: 2 saltos
+        self.assertEqual(s._drones_visiveis(s.intrusos["IN1"]), {"C": 2})
+        s.intrusos["IN1"].alcance_deteccao = 1
+        self.assertEqual(s._drones_visiveis(s.intrusos["IN1"]), {})
+
+
+
 class TestRepetibilidade(unittest.TestCase):
     def test_duas_execucoes_iguais_dao_o_mesmo_registo(self):
         def correr():

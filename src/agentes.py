@@ -45,17 +45,32 @@ class Drone:
         self.foi_ativado = False
 
 
+PERFIS = {
+        "recolhedor": {"max_bens": 2, "evita_drones": False},
+        "oportunista": {"max_bens": 1, "evita_drones": True}
+    }
 
 class Intruso:
     def __init__(
-        self, id, posicao, velocidade,
-        perfil, tempo_entrada=0
+        self, id, posicao, velocidade, perfil, tempo_entrada=0, alcance_deteccao=2
     ):
+        if perfil not in PERFIS:
+            raise ValueError(f"Perfil desconhecido: {perfil}")
+        
         self.id = id
         self.posicao = posicao
         self.velocidade = velocidade
         self.perfil = perfil
-
+        
+        #caracteristicas dos perfis
+        self.max_bens = PERFIS[perfil]["max_bens"]
+        self.evita_drones = PERFIS[perfil]["evita_drones"]
+        
+        self.alcance_deteccao = alcance_deteccao
+        self.drones_vistos = frozenset()# posicao dos drones vistos na ultima decisao
+        self.a_fugir = False
+        
+        
         self.bens_recolhidos = []
         self.estado = "ativo"
         self.tempo_entrada = tempo_entrada

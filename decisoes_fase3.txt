@@ -77,5 +77,18 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
     recuperados, em posse e nunca recolhidos. Devolve um dicionário para
     ser usado também nas experiências (Fase 5).
 
+17)
+Temos 2 tipos de perfis nos intrusos:
+   ->recolhedor: tenta maximizar o valor roubado
+   ->escolhe o bem que tem melhor valor por tempo de caminho -> valor/custo
+   ->leva no maximo 2 bens
+   ->ignora os drones, vai pelo caminho mais rapido
+   ->escolhe a saida mais proxima
+
+   ->oportunista (cauteloso): So quer fugir com algum bem
+   ->escolhe o bem que esta mais perto
+   ->leva no maximo 1 bem e depois vai logo para a saida
+   ->tenta contornar os drones que ve e se um tiver demasiado perto, foge mesmo se ainda nao tiver um bem. se ja tiver um bem foge com ele na mesma
+   ->esolhe a saida mais proxima que nao tenha drones a vista no caminho
     
 -----

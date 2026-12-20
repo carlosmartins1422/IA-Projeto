@@ -17,7 +17,7 @@ import re
 from ambiente import Ambiente
 from agentes import Drone, Intruso
 from procura import custo_aresta, a_estrela
-from coordenacao import PerseguicaoDireta
+from coordenacao import PerseguicaoDireta, saltos_ate
 # Cores
 AZUL = "\033[34m"
 VERMELHO = "\033[31m"
@@ -217,6 +217,19 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas, movimentos
                 print(" ")
 
 
+class AmbienteSemZonas:
+    # "Vista" do ambiente para o intruso cauteloso: igual ao ambiente real, mas os nós
+    # perigosos (perto de drones) não podem ser atravessados. Não altera o ambiente real.
+    def __init__(self, ambiente, proibidos):
+        self.grafo = ambiente.grafo          # a heurística do A* usa o grafo completo
+        self._ambiente = ambiente
+        self._proibidos = proibidos
+
+    def vizinhos(self, local):
+        return {v: c for v, c in self._ambiente.vizinhos(local).items()
+                if v not in self._proibidos}
+
+
 class Simulacao:
     def __init__(self, ambiente, drones, intrusos, duracao_maxima=100, perseguicao = True, eventos=()):
         self.ambiente = ambiente
@@ -281,6 +294,7 @@ class Simulacao:
             Intruso(
                 id=i["id"], posicao=i["posicao"], velocidade=i["velocidade"],
                 perfil=i["perfil"], tempo_entrada=i.get("tempo_entrada", 0),
+                alcance_deteccao=i.get("alcance_deteccao", 2)
             )
             for i in dados["intrusos"]
         ]
@@ -534,23 +548,73 @@ class Simulacao:
         return {bem["local"] for bem in self.ambiente.bens.values() if bem["disponivel"]}
     
     
+    def _drones_visiveis(self, intruso):
+        # {posição do drone: nº de saltos} para os drones que o intruso vê.
+        # Mesma regra dos drones: até 'alcance_deteccao' saltos, portas fechadas tapam a vista.
+        # (um drone em trânsito conta como estando no nó de onde partiu)
+        visiveis = saltos_ate(self.ambiente, intruso.posicao, intruso.alcance_deteccao)
+        return {d.posicao: visiveis[d.posicao]
+                for d in self.drones.values() if d.posicao in visiveis}
+
+    def _caminho_seguro(self, intruso, objetivos):
+        # A* que evita os drones vistos e os nós à volta deles; se assim não houver
+        # caminho, calcula o caminho normal (mais vale arriscar do que ficar preso).
+        perigo = set()
+        for posicao in self._drones_visiveis(intruso):
+            perigo.add(posicao)
+            perigo.update(self.ambiente.vizinhos(posicao))
+        perigo.discard(intruso.posicao)
+
+        if perigo:
+            vista = AmbienteSemZonas(self.ambiente, perigo)
+            resultado = a_estrela(vista, intruso.posicao, objetivos, intruso.velocidade)
+            if resultado["sucesso"]:
+                return resultado
+        return a_estrela(self.ambiente, intruso.posicao, objetivos, intruso.velocidade)
+
+
+    def _caminho_ganancioso(self, intruso, locais):
+        # Recolhedor: o bem com melhor valor por passo de caminho (valor / custo)
+        melhor, melhor_razao = None, -1
+        for local in sorted(locais):                      # sorted -> desempate por nome
+            r = a_estrela(self.ambiente, intruso.posicao, local, intruso.velocidade)
+            if not r["sucesso"]:
+                continue
+            valor = sum(b["valor"] for b in self.ambiente.bens.values()
+                        if b["disponivel"] and b["local"] == local)
+            razao = valor / max(r["custo"], 1)
+            if razao > melhor_razao:
+                melhor, melhor_razao = r, razao
+        return melhor
+
+
     def _planear_intruso(self, id_intruso):
-        #escolhe o prox destino de um intruso parado num no:
-        # - se houver bem, entao o vai para ele pelo caminho mais rapido de alcancar
-        # - cc vai para a saida pelo caminho mais rapido
+        # Escolhe o próximo destino de um intruso parado num nó, conforme o perfil:
+        #   - ainda quer bens (menos do que max_bens e não desistiu) e há bens -> um bem
+        #   - caso contrário -> a saída mais próxima
+        # O cauteloso (evita_drones) calcula caminhos que contornam os drones que vê.
         intruso = self.intrusos[id_intruso]
         resultado = None
-        
-        if not intruso.bens_recolhidos:
+
+        quer_bens = (len(intruso.bens_recolhidos) < intruso.max_bens
+                     and not intruso.a_fugir)
+        if quer_bens:
             locais = self._locais_bens_disponiveis()
-            if locais :
-                resultado = a_estrela(self.ambiente, intruso.posicao, locais, intruso.velocidade)
-              
-        objetivo = "bem"    
+            if locais:
+                if intruso.evita_drones:
+                    resultado = self._caminho_seguro(intruso, locais)   # o mais perto, com segurança
+                else:
+                    resultado = self._caminho_ganancioso(intruso, locais)
+
+        objetivo = "bem"
         if resultado is None or not resultado["sucesso"]:
-            resultado = a_estrela(self.ambiente, intruso.posicao, self.ambiente.saidas, intruso.velocidade)
-            objetivo = "saida"            
-            
+            if intruso.evita_drones:
+                resultado = self._caminho_seguro(intruso, self.ambiente.saidas)
+            else:
+                resultado = a_estrela(self.ambiente, intruso.posicao,
+                                      self.ambiente.saidas, intruso.velocidade)
+            objetivo = "saida"
+
         if resultado["sucesso"]:
             intruso.objetivo = objetivo
             self.atribuir_percurso(id_intruso, resultado["caminho"])
@@ -580,7 +644,7 @@ class Simulacao:
                 self.registo.append((self.tempo, f"{id_intruso} fugiu por {intruso.posicao}"))
             else:
                 #Recolher um primeiro bem disponivel neste nó
-                if not intruso.bens_recolhidos:
+                if len(intruso.bens_recolhidos) < intruso.max_bens and not intruso.a_fugir:
                     for id_bem, bem in self.ambiente.bens.items():
                         if (bem["local"] == intruso.posicao
                                 and bem["disponivel"] 
@@ -604,7 +668,25 @@ class Simulacao:
                 if id_intruso in self.bloqueados:
                     precisa_de_plano = True
                     self.bloqueados.discard(id_intruso)
-                    self.registo.append((self.tempo, f"{id_intruso} replaneia: caminho bloqueado em {intruso.posicao}"))   
+                    self.registo.append((self.tempo, f"{id_intruso} replaneia: caminho bloqueado em {intruso.posicao}"))  
+                
+                    
+                # Cauteloso: reage aos drones que vê
+                if intruso.evita_drones:
+                    vistos = self._drones_visiveis(intruso)
+                    # drone a 1 corredor e ainda sem bem -> desiste e foge
+                    if (not intruso.bens_recolhidos and not intruso.a_fugir
+                            and any(d <= 1 for d in vistos.values())):
+                        intruso.a_fugir = True
+                        precisa_de_plano = True
+                        self.registo.append((self.tempo,
+                            f"{id_intruso} vê um drone muito perto: desiste e foge"))
+                    # drones diferentes dos da última decisão -> replaneia para os contornar
+                    elif vistos and frozenset(vistos) != intruso.drones_vistos:
+                        precisa_de_plano = True
+                        self.registo.append((self.tempo,
+                            f"{id_intruso} vê drones em {sorted(vistos)}: replaneia"))
+                    intruso.drones_vistos = frozenset(vistos) 
                     
                       
                 if precisa_de_plano:
