@@ -34,6 +34,16 @@ def mostrar_resultados(r):
               f" | capturado por {texto(d['capturado_por'], '{}')}"
               f" | bens {d['bens']} (valor {d['valor_bens']})")
         
+        print(f"\nDrones: usados {r['drones_usados']}/{r['total_drones']}   "
+          f"custo total {r['custo_total']:.1f}   "
+          f"custo por captura {texto(r['custo_por_captura'])}   "
+          f"recargas {r['recargas']}   falhas de energia {r['falhas_energia']}")
+    for id_drone, d in r["drones"].items():
+        print(f"  {id_drone}: {d['estado']}"
+              f" | energia {d['energia_final']:.1f}/{d['energia_max']}"
+              f" | em movimento {d['passos_movimento']} | parado {d['passos_parado']}"
+              f" | recargas {d['recargas']} | custo {d['custo']:.1f}")
+        
     print("\n\n")
 
 

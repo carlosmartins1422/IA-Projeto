@@ -320,7 +320,7 @@ class Simulacao:
         # (um capturado ou fugido já não se mexe).
         if id_agente in self.intrusos:
             return self.intrusos[id_agente].estado == "ativo"
-        return True
+        return self.drones[id_agente].estado != "sem_energia"# drones sem energia nao se mexem
 
     def ponto_de_decisao(self, id_agente):
         # Nó onde o agente poderá voltar a decidir: se está a meio de uma aresta,
@@ -386,6 +386,16 @@ class Simulacao:
             return False
 
         self.bloqueados.discard(id_agente)
+        
+        #drones so entram na aresta se tiverem energia para atravessar a aresta toda
+        if id_agente in self.drones:
+            gasto = vizinhos[destino] * agente.consumo_movimento
+            if agente.energia_atual < gasto:
+                self._ficar_sem_energia(agente, f"nao tem energia para {origem} -> {destino}")
+                return False
+            agente.energia_atual -=gasto
+            agente.foi_ativado = True
+        
         duracao = custo_aresta(vizinhos[destino], agente.velocidade)   # ceil(comprimento / velocidade)
         self.movimentos[id_agente] = {"origem": origem, "destino": destino, "tempo_restante": duracao}
         return True
@@ -420,7 +430,7 @@ class Simulacao:
         
         drones_parados = [
             drone for id_drone, drone in self.drones.items()
-            if id_drone not in self.movimentos
+            if id_drone not in self.movimentos and drone.estado != "sem_energia"
         ]
 
         intrusos_pendentes = [
@@ -462,6 +472,7 @@ class Simulacao:
         self._iniciar_travessias()
 
         self.tempo += 1
+        self._contar_passos_drones()
         self._aplicar_eventos()
         self._capturar_em_corredores()
         self._avancar_travessias()
@@ -470,6 +481,41 @@ class Simulacao:
         if mostrar:
             self.mostrar_estado()
             
+    def _ficar_sem_energia(self, drone, motivo):
+        drone.estado = "sem_energia"
+        self.percursos[drone.id] = []
+        drone.tarefa = None
+        self.registo.append((self.tempo, f"{drone.id} ficou sem energia em {drone.posicao} ({motivo})"))
+        
+    
+    def _contar_passos_drones(self):
+        # Contabilidade de cada passo, por drone:
+        #   - em movimento: +1 passo em movimento (a energia já foi gasta ao entrar na aresta);
+        #   - parado: +1 passo parado e gasta consumo_parado.
+        # Um drone que ainda nunca se mexeu está "em terra": não gasta nem custa nada.
+        for drone in self.drones.values():
+            if drone.estado == "sem_energia" or not drone.foi_ativado:
+                continue
+            if drone.id in self.movimentos:
+                drone.passos_movimento += 1
+            else:
+                drone.passos_parado += 1
+                drone.energia_atual = max(0, drone.energia_atual - drone.consumo_parado)
+                if drone.energia_atual == 0:
+                    self._ficar_sem_energia(drone, "bateria esgotada")
+
+           
+    def _custo_drone(self, drone):
+        # Custo operacional (fórmula da Fase 1)
+        if not drone.foi_ativado:
+            return 0
+        return (drone.custo_ativacao
+                + drone.custo_voo * drone.passos_movimento
+                + drone.custo_parado * drone.passos_parado
+                + drone.custo_recarga * drone.numero_recargas)
+        
+         
+    
     def _locais_sem_saida(self):
         # Conjunto dos nós que NÃO têm caminho (com as ligações abertas agora) até uma saída
         return {no for no in self.ambiente.grafo if not self.ambiente.existe_rota_saida(no)}
@@ -554,7 +600,8 @@ class Simulacao:
         # (um drone em trânsito conta como estando no nó de onde partiu)
         visiveis = saltos_ate(self.ambiente, intruso.posicao, intruso.alcance_deteccao)
         return {d.posicao: visiveis[d.posicao]
-                for d in self.drones.values() if d.posicao in visiveis}
+                for d in self.drones.values() 
+                if d.posicao in visiveis and d.estado != "sem_energia"}
 
     def _caminho_seguro(self, intruso, objetivos):
         # A* que evita os drones vistos e os nós à volta deles; se assim não houver
@@ -626,7 +673,7 @@ class Simulacao:
         drones_por_posicao = {}
         
         for id_drone, drone in self.drones.items():
-            if id_drone not in self.movimentos:
+            if id_drone not in self.movimentos and drone.estado != "sem_energia":
                 drones_por_posicao.setdefault(drone.posicao, id_drone)#guarda o primeiro drone de cada posicao
 
         for id_intruso, intruso in self.intrusos.items():
@@ -732,6 +779,21 @@ class Simulacao:
                 "bens": list(intruso.bens_recolhidos),
                 "valor_bens": sum(valor_bem[b] for b in intruso.bens_recolhidos),
             }
+            
+        por_drone = {
+            id_drone: {
+                "estado": drone.estado,
+                "energia_final": drone.energia_atual,
+                "energia_max": drone.energia_max,
+                "passos_movimento": drone.passos_movimento,
+                "passos_parado": drone.passos_parado,
+                "recargas": drone.numero_recargas,
+                "custo": self._custo_drone(drone),
+            }
+            for id_drone, drone in self.drones.items()
+        }
+        custo_total = sum(d["custo"] for d in por_drone.values())
+            
         capturados = [d for d in por_intruso.values() if d["estado"] == "capturado"]
         fugidos = [d for d in por_intruso.values() if d["estado"] == "fugido"]
         nao_resolvidos = [d for d in por_intruso.values() if d["estado"] == "nao_resolvido"]
@@ -763,6 +825,16 @@ class Simulacao:
             "valor_nunca_recolhido": sum(b["valor"] for b in self.ambiente.bens.values()
                                          if b["disponivel"]),
             "intrusos": por_intruso,
+            
+            
+            # Drones: custos, utilização e energia (Fase 1)
+            "custo_total": custo_total,
+            "custo_por_captura": (custo_total / len(capturados)) if capturados else None,
+            "drones_usados": sum(1 for d in self.drones.values() if d.foi_ativado),
+            "total_drones": len(self.drones),
+            "falhas_energia": sum(1 for d in self.drones.values() if d.estado == "sem_energia"),
+            "recargas": sum(d.numero_recargas for d in self.drones.values()),
+            "drones": por_drone,
         }
 
     def executar(self, mostrar=False, max_passos=None, ate_percursos_acabarem=False):

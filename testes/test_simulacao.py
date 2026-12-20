@@ -337,6 +337,58 @@ class TestPerfisIntrusos(unittest.TestCase):
         self.assertEqual(s._drones_visiveis(s.intrusos["IN1"]), {})
 
 
+class TestEnergiaECustos(unittest.TestCase):
+    # drone(...) tem: energia 100, consumo_movimento 2, consumo_parado 0.5,
+    # custo_ativacao 5, custo_voo 2, custo_parado 0.5, custo_recarga 1
+
+    def test_mover_gasta_comprimento_vezes_consumo(self):
+        s = sim([drone("DR1", "A")])
+        s.atribuir_percurso("DR1", ["A", "B"])     # A-B tem comprimento 3
+        s.passo()
+        self.assertEqual(s.drones["DR1"].energia_atual, 100 - 3 * 2)
+
+    def test_parado_gasta_consumo_parado_depois_de_ativado(self):
+        s = sim([drone("DR1", "A", velocidade=3)])
+        s.atribuir_percurso("DR1", ["A", "B"])     # 1 passo a mover
+        s.passo()
+        s.passo()                                  # 1 passo parado em B
+        self.assertEqual(s.drones["DR1"].energia_atual, 100 - 6 - 0.5)
+        self.assertEqual(s.drones["DR1"].passos_movimento, 1)
+        self.assertEqual(s.drones["DR1"].passos_parado, 1)
+
+    def test_drone_nunca_ativado_nao_gasta_nem_custa(self):
+        s = sim([drone("DR1", "A")], [intruso("IN1", "D")], duracao=5)
+        s.executar()
+        self.assertEqual(s.drones["DR1"].energia_atual, 100)
+        r = s.resultados()
+        self.assertEqual(r["custo_total"], 0)
+        self.assertEqual(r["drones_usados"], 0)
+
+    def test_sem_energia_para_a_aresta_fica_parado(self):
+        s = sim([drone("DR1", "A")])
+        s.drones["DR1"].energia_atual = 5          # A-B precisa de 6
+        s.atribuir_percurso("DR1", ["A", "B"])
+        s.passo()
+        self.assertEqual(s.drones["DR1"].estado, "sem_energia")
+        self.assertEqual(s.drones["DR1"].posicao, "A")
+        self.assertEqual(s.resultados()["falhas_energia"], 1)
+
+    def test_drone_sem_energia_nao_captura(self):
+        s = sim([drone("DR1", "B")], [intruso("IN1", "A")])
+        s.drones["DR1"].estado = "sem_energia"
+        s.atribuir_percurso("IN1", ["A", "B", "C"])
+        s.executar(max_passos=6)
+        self.assertNotEqual(s.intrusos["IN1"].estado, "capturado")
+
+    def test_custo_operacional(self):
+        s = sim([drone("DR1", "A", velocidade=3)])
+        s.atribuir_percurso("DR1", ["A", "B"])
+        s.passo()                                  # 1 passo em movimento
+        s.passo()                                  # 1 passo parado
+        # 5 (ativação) + 2*1 (voo) + 0.5*1 (parado) + 1*0 (recargas)
+        self.assertEqual(s.resultados()["custo_total"], 7.5)
+
+
 
 class TestRepetibilidade(unittest.TestCase):
     def test_duas_execucoes_iguais_dao_o_mesmo_registo(self):
