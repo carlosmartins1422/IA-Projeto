@@ -5,6 +5,7 @@
 # protegendo uma saída ou antecipando a interceção, em vez de todos perseguirem o mesmo.
 
 from collections import deque
+import time
 
 from procura import a_estrela, procurar
 
@@ -29,12 +30,24 @@ class PerseguicaoDireta:
         self.conhecimento = {}
         self.algoritmo = algoritmo
         self.heuristica = heuristica
+        self.n_pesquisas = 0
+        self.nos_explorados = 0
+        self.tempo_pesquisa = 0.0
 
+    # def procurar_percurso(self, ambiente, origem, destino, velocidade):
+    #     return procurar(
+    #         ambiente, origem, destino, velocidade,
+    #         self.algoritmo, self.heuristica
+    #     )
+    
     def procurar_percurso(self, ambiente, origem, destino, velocidade):
-        return procurar(
-            ambiente, origem, destino, velocidade,
-            self.algoritmo, self.heuristica
-        )
+        inicio = time.perf_counter()
+        r = procurar(ambiente, origem, destino, velocidade,
+                        self.algoritmo, self.heuristica)
+        self.tempo_pesquisa += time.perf_counter() - inicio
+        self.n_pesquisas += 1
+        self.nos_explorados += r["nos_explorados"]
+        return r
 
     def atualizar_conhecimento(self, ambiente, drones, intrusos, em_transito=()):
         # 1) Deteção: um intruso ativo é detetado se algum drone o vê dentro do seu alcance.
@@ -156,11 +169,14 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
             melhor = None
 
             for id_drone, drone in sorted(livres.items()):
-                r = a_estrela(
-                    ambiente,
-                    drone.posicao,
-                    saida,
-                    drone.velocidade
+                # r = a_estrela(
+                #     ambiente,
+                #     drone.posicao,
+                #     saida,
+                #     drone.velocidade
+                # )
+                r = self.procurar_percurso(
+                    ambiente, drone.posicao, saida, drone.velocidade
                 )
 
                 if not r["sucesso"]:

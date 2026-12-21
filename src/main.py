@@ -1,17 +1,9 @@
-# PONTO DE ENTRADA
-# Uso (a partir da pasta do projeto):
-#     python3 src/main.py cenarios/02_dinamico.json
-#
-# NOTA: nesta fase o main só DEMONSTRA o ciclo da simulação (Fase 3, ponto 1):
-#   - cada drone recebe um percurso A* até à posição inicial do primeiro intruso;
-#   - cada intruso recebe um percurso A* até à saída mais próxima.
-# A escolha de alvos pelos drones (coordenacao.py) será integrada na Fase 4.
-
-import sys
+import argparse
 from coordenacao import PerseguicaoDireta, CoordenacaoCooperativa
 from simulacao import Simulacao
-from procura import a_estrela
 
+ESTRATEGIAS = {"direta": PerseguicaoDireta, "cooperativa": CoordenacaoCooperativa}
+HEURISTICAS = ("referencia", "obstaculos", "risco")
 
 def mostrar_resultados(r):
     def texto(valor, formato="{:.1f}"):
@@ -47,39 +39,55 @@ def mostrar_resultados(r):
     print("\n\n")
 
 
+
+def criar(caminho, modo, algoritmo, heuristica):
+    estrategia = ESTRATEGIAS[modo](algoritmo, heuristica)
+    return Simulacao.carregar(caminho, estrategia=estrategia)
+
+
+def comparar(caminho):
+    # O BFS não usa heurística, por isso só aparece uma vez por estratégia
+    procuras = [("bfs", "referencia")] + [("astar", h) for h in HEURISTICAS]
+    print(f"{'estratégia':<12}{'procura':<18}{'capt':>5}{'fug':>5}{'t':>5}"
+          f"{'custo':>8}{'drones':>8}{'pesq':>6}{'nós':>6}{'ms':>8}")
+    for modo in ESTRATEGIAS:
+        for algoritmo, heuristica in procuras:
+            sim = criar(caminho, modo, algoritmo, heuristica)
+            sim.executar()
+            r = sim.resultados()
+            nome = "bfs" if algoritmo == "bfs" else f"A* {heuristica}"
+            print(f"{modo:<12}{nome:<18}{r['capturados']:>5}{r['fugidos']:>5}"
+                  f"{r['duracao']:>5}{r['custo_total']:>8.1f}{r['drones_usados']:>8}"
+                  f"{r['pesquisas']:>6}{r['nos_explorados']:>6}"
+                  f"{r['tempo_pesquisa_ms']:>8.2f}")
+
+
 def main():
-    caminho = sys.argv[1] if len(sys.argv) > 1 else "cenarios/02_dinamico.json"
-    modo = sys.argv[2] if len(sys.argv) > 2 else "direta"
-    algoritmo = sys.argv[3] if len(sys.argv) > 3 else "astar"
-    heuristica = sys.argv[4] if len(sys.argv) > 4 else "referencia"
+    p = argparse.ArgumentParser()
+    p.add_argument("cenario", nargs="?", default="cenarios/02_dinamico.json")
+    p.add_argument("modo", nargs="?", default="direta", choices=ESTRATEGIAS)
+    p.add_argument("algoritmo", nargs="?", default="astar", choices=("bfs", "astar"))
+    p.add_argument("heuristica", nargs="?", default="referencia", choices=HEURISTICAS)
+    p.add_argument("--silencioso", action="store_true", help="sem mapa nem pausas")
+    p.add_argument("--comparar", action="store_true", help="corre todas as combinações")
+    args = p.parse_args()
 
-    if algoritmo not in ("bfs", "astar"):
-        raise ValueError("Algoritmo desconhecido")
+    if args.comparar:
+        comparar(args.cenario)
+        return
 
-    if heuristica not in ("referencia", "obstaculos", "risco"):
-        raise ValueError("Heurística desconhecida")
+    sim = criar(args.cenario, args.modo, args.algoritmo, args.heuristica)
+    print("Estratégia:", args.modo)
+    print("Algoritmo:", args.algoritmo)
+    print("Heurística:", args.heuristica if args.algoritmo == "astar" else "Nenhuma")
 
-    if modo == "direta":
-        estrategia = PerseguicaoDireta(algoritmo, heuristica)
-    elif modo == "cooperativa":
-        estrategia = CoordenacaoCooperativa(algoritmo, heuristica)
-    else:
-        raise ValueError("Estratégia desconhecida")
-
-    sim = Simulacao.carregar(caminho, estrategia=estrategia)
-
-    print("Estratégia:", modo)
-    print("Algoritmo:", algoritmo)
-    print("Heurística:", heuristica if algoritmo == "astar" else "Nenhuma")
-
-    sim.executar(mostrar=True)
-
-    input("Pressione Enter para ver os registos...")
+    sim.executar(mostrar=not args.silencioso)
+    if not args.silencioso:
+        input("Pressione Enter para ver os registos...")
 
     print("\n--- Registo ---")
     for tempo, texto in sim.registo:
         print(f"t={tempo:>3}  {texto}")
-
     mostrar_resultados(sim.resultados())
 
 

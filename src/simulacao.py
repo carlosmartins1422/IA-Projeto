@@ -851,6 +851,10 @@ class Simulacao:
             "total_drones": len(self.drones),
             "falhas_energia": sum(1 for d in self.drones.values() if d.estado == "sem_energia"),
             "recargas": sum(d.numero_recargas for d in self.drones.values()),
+            "pesquisas": getattr(self.estrategia, "n_pesquisas", 0),
+            "nos_explorados": getattr(self.estrategia, "nos_explorados", 0),
+            "tempo_pesquisa_ms": 1000 * getattr(self.estrategia, "tempo_pesquisa", 0.0),
+            "replaneamentos_intrusos": sum("replaneia" in t for _, t in self.registo),
             "drones": por_drone,
         }
 
