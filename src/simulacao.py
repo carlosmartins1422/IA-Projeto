@@ -231,7 +231,7 @@ class AmbienteSemZonas:
 
 
 class Simulacao:
-    def __init__(self, ambiente, drones, intrusos, duracao_maxima=100, perseguicao = True, eventos=()):
+    def __init__(self, ambiente, drones, intrusos, duracao_maxima=100, perseguicao=True, eventos=(), estrategia=None):
         self.ambiente = ambiente
 
         # Dicionários id -> objeto, guardados por ordem de id (desempate da Fase 1)
@@ -262,7 +262,10 @@ class Simulacao:
 
         # Estratégia de coordenação dos drones
         #false = os drones so seguem percursos dados a mao (util nos testes)
-        self.estrategia = PerseguicaoDireta() if perseguicao else None
+        if perseguicao:
+            self.estrategia = estrategia if estrategia is not None else PerseguicaoDireta()
+        else:
+            self.estrategia = None
         
         # Eventos do edifício ainda por aplicar (portas/barreiras), por ordem de tempo
         self.eventos = sorted(eventos, key=lambda e: e["tempo"])
@@ -271,7 +274,7 @@ class Simulacao:
     # Construção a partir de um cenário JSON
     # ------------------------------------------------------------------
     @classmethod
-    def carregar(cls, caminho):
+    def carregar(cls, caminho, estrategia=None):
         ambiente = Ambiente.carregar_json(caminho)
 
         with open(caminho, encoding="utf-8") as ficheiro:
@@ -302,7 +305,7 @@ class Simulacao:
         duracao = dados["parametros"].get("duracao_maxima") or 100
         
         eventos = dados.get("eventos", [])
-        return cls(ambiente, drones, intrusos, duracao, eventos= eventos)
+        return cls(ambiente, drones, intrusos, duracao, eventos= eventos, estrategia=estrategia)
 
     # ------------------------------------------------------------------
     # Consultas auxiliares
@@ -425,39 +428,53 @@ class Simulacao:
 
 
     def _atualizar_perseguicao(self):
-        if self.estrategia is None :
-            return# sem estrategia os drones nao decidem sozinhos
-        
+        if self.estrategia is None:
+            return
+
         drones_parados = [
             drone for id_drone, drone in self.drones.items()
-            if id_drone not in self.movimentos and drone.estado != "sem_energia"
+            if id_drone not in self.movimentos
+            and drone.estado != "sem_energia"
         ]
 
         intrusos_pendentes = [
             intruso for id_intruso, intruso in self.intrusos.items()
-            if intruso.tempo_entrada <= self.tempo and intruso.estado == "ativo"
+            if intruso.tempo_entrada <= self.tempo
+            and intruso.estado == "ativo"
         ]
 
         detetados = self.estrategia.atualizar_conhecimento(
             self.ambiente,
             drones_parados,
             intrusos_pendentes,
-            em_transito = self.movimentos
+            em_transito=self.movimentos
         )
-        
-        #guarda o instante da primeira detexao de cada intruso
+
         for id_intruso, posicao in detetados.items():
             intruso = self.intrusos[id_intruso]
+
             if intruso.primeira_detecao is None:
                 intruso.primeira_detecao = self.tempo
-                self.registo.append((self.tempo,
-                                     f"{id_intruso} detetado pela primeira vez em {posicao}"))
+                self.registo.append((
+                    self.tempo,
+                    f"{id_intruso} detetado pela primeira vez em {posicao}"
+                ))
+
+        planos = self.estrategia.decidir_todos(
+            self.ambiente,
+            drones_parados,
+            em_transito=[
+                d for d in self.movimentos if d in self.drones
+            ]
+        )
 
         for drone in drones_parados:
-            plano = self.estrategia.decidir(self.ambiente, drone)
+            plano = planos.get(drone.id)
 
             if plano is not None:
-                drone.tarefa = plano["alvo"]
+                tipo = plano.get("tipo", "perseguir")
+                drone.tarefa = f"{tipo}: {plano['alvo']}"
+
                 self.atribuir_percurso(drone.id, plano["caminho"])
             else:
                 drone.tarefa = None

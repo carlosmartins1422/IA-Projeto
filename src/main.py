@@ -8,7 +8,7 @@
 # A escolha de alvos pelos drones (coordenacao.py) será integrada na Fase 4.
 
 import sys
-
+from coordenacao import PerseguicaoDireta, CoordenacaoCooperativa
 from simulacao import Simulacao
 from procura import a_estrela
 
@@ -47,42 +47,41 @@ def mostrar_resultados(r):
     print("\n\n")
 
 
-
 def main():
     caminho = sys.argv[1] if len(sys.argv) > 1 else "cenarios/02_dinamico.json"
-    sim = Simulacao.carregar(caminho)
-    detetados = sim.estrategia.atualizar_conhecimento(
-        sim.ambiente,
-        list(sim.drones.values()),
-        list(sim.intrusos.values())
-    )
-    print("Detetados:", detetados)
+    modo = sys.argv[2] if len(sys.argv) > 2 else "direta"
+    algoritmo = sys.argv[3] if len(sys.argv) > 3 else "astar"
+    heuristica = sys.argv[4] if len(sys.argv) > 4 else "referencia"
 
-    for drone in sim.drones.values():
-        plano = sim.estrategia.decidir(sim.ambiente, drone)
+    if algoritmo not in ("bfs", "astar"):
+        raise ValueError("Algoritmo desconhecido")
 
-        if plano is not None:
-            drone.tarefa = plano["alvo"]
-            sim.atribuir_percurso(drone.id, plano["caminho"])
-                        
-            print (f"Drone {drone.id} vai perseguir intruso {plano['alvo']}" 
-                   f" até {plano['destino']}, custo={plano['custo']}"
-                                         )
-        else:
-            drone.tarefa = None
-            print(f"Drone {drone.id} não tem alvos conhecidos ou alcançáveis.")
+    if heuristica not in ("referencia", "obstaculos", "risco"):
+        raise ValueError("Heurística desconhecida")
 
-            
-    sim.executar(mostrar=True, ate_percursos_acabarem=True)
+    if modo == "direta":
+        estrategia = PerseguicaoDireta(algoritmo, heuristica)
+    elif modo == "cooperativa":
+        estrategia = CoordenacaoCooperativa(algoritmo, heuristica)
+    else:
+        raise ValueError("Estratégia desconhecida")
+
+    sim = Simulacao.carregar(caminho, estrategia=estrategia)
+
+    print("Estratégia:", modo)
+    print("Algoritmo:", algoritmo)
+    print("Heurística:", heuristica if algoritmo == "astar" else "Nenhuma")
+
+    sim.executar(mostrar=True)
 
     input("Pressione Enter para ver os registos...")
-
 
     print("\n--- Registo ---")
     for tempo, texto in sim.registo:
         print(f"t={tempo:>3}  {texto}")
 
     mostrar_resultados(sim.resultados())
+
 
 if __name__ == "__main__":
     main()

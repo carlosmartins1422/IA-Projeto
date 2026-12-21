@@ -14,7 +14,7 @@ def custo_aresta(comprimento, velocidade):
     return math.ceil(comprimento / velocidade)
 
 
-def distancias_relaxadas(ambiente, objetivos, velocidade):
+def distancias_relaxadas(ambiente, objetivos, velocidade, penalizar=None):
     # Dijkstra "multi-origem": parte de TODOS os objetivos ao mesmo tempo e calcula,
     # para cada nó, o custo mínimo até ao objetivo mais próximo.
     # RELAXAMENTO: usa ambiente.grafo (todas as ligações), ignorando portas fechadas
@@ -33,6 +33,9 @@ def distancias_relaxadas(ambiente, objetivos, velocidade):
             continue
         for vizinho, comp in ambiente.grafo[no].items():
             nova = d + custo_aresta(comp, velocidade)
+
+            if penalizar is not None:
+                nova += penalizar(no, vizinho)
             if nova < dist[vizinho]:
                 dist[vizinho] = nova
                 heapq.heappush(fronteira, (nova, vizinho))
@@ -48,4 +51,54 @@ def heuristica_referencia(ambiente, objetivos, velocidade=1):
 
     def h(no):
         return tabela.get(no, math.inf)
+    return h
+
+
+def heuristica_obstaculos(ambiente, objetivos, velocidade=1):
+    if isinstance(objetivos, str):
+        objetivos = {objetivos}
+    else:
+        objetivos = set(objetivos)
+
+    referencia = heuristica_referencia(
+        ambiente, objetivos, velocidade
+    )
+
+    def h(no):
+        if no in objetivos:
+            return 0
+
+        return min(
+            (
+                custo_aresta(comp, velocidade) + referencia(vizinho)
+                for vizinho, comp in ambiente.vizinhos(no).items()
+            ),
+            default=math.inf
+        )
+
+    return h
+
+def heuristica_risco(ambiente, objetivos, velocidade=1, penalizacao=2):
+    if isinstance(objetivos, str):
+        objetivos = {objetivos}
+
+    def risco(origem, destino):
+        chave = frozenset((origem, destino))
+        total = 0
+
+        if chave in ambiente.portas:
+            total += penalizacao
+
+        if chave in ambiente.barreiras:
+            total += penalizacao
+
+        return total
+
+    tabela = distancias_relaxadas(
+        ambiente, objetivos, velocidade, penalizar=risco
+    )
+
+    def h(no):
+        return tabela.get(no, math.inf)
+
     return h

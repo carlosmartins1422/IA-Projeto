@@ -29,8 +29,8 @@ FASE 3 — FAZER FUNCIONAR O SIMULADOR DINÂMICO
 [X] Simular pelo menos mais uma alteração relevante, por exemplo uma estação de recarga indisponível ou o aparecimento de um novo intruso durante a missão. (simulacao.py; cenarios/02_dinamico.json)
 
 FASE 4 — ACRESCENTAR COORDENAÇÃO E HEURÍSTICAS PRÓPRIAS
-[ ] Conceber e implementar UMA estratégia original de coordenação entre drones (por exemplo atribuir perseguidores e bloquear saídas), com decisão de tarefas e rotas. (coordenacao.py)
-[ ] Conceber, justificar e implementar DUAS heurísticas próprias e diferentes para apoiar a procura informada. (heuristicas.py)
+[X] Conceber e implementar UMA estratégia original de coordenação entre drones (por exemplo atribuir perseguidores e bloquear saídas), com decisão de tarefas e rotas. (coordenacao.py)
+[X] Conceber, justificar e implementar DUAS heurísticas próprias e diferentes para apoiar a procura informada. (heuristicas.py)
 [ ] Integrar algoritmos, heurísticas e coordenação no simulador e testar múltiplos drones com características diferentes. (main.py; cenarios/03_cooperacao.json)
 
 FASE 5 — EXECUTAR AS EXPERIÊNCIAS E ANALISAR OS RESULTADOS

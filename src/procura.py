@@ -6,7 +6,11 @@ import heapq
 import math
 from collections import deque
 
-from heuristicas import heuristica_referencia
+from heuristicas import (
+    heuristica_referencia,
+    heuristica_obstaculos,
+    heuristica_risco
+)
 
 
 def custo_aresta(comprimento, velocidade):
@@ -117,3 +121,29 @@ def a_estrela(ambiente, origem, objetivo, velocidade=1, heuristica=None):
                 heapq.heappush(fronteira, (novo_g + h, vizinho))
 
     return {"sucesso": False, "caminho": [], "custo": None, "nos_explorados": explorados}
+
+def procurar(ambiente, origem, objetivo, velocidade=1,
+             algoritmo="astar", heuristica="referencia"):
+
+    if algoritmo == "bfs":
+        return bfs(ambiente, origem, objetivo, velocidade)
+
+    if algoritmo == "astar":
+        heuristicas = {
+            "referencia": heuristica_referencia,
+            "obstaculos": heuristica_obstaculos,
+            "risco": heuristica_risco
+        }
+
+        if heuristica not in heuristicas:
+            raise ValueError("Heurística desconhecida")
+
+        h = heuristicas[heuristica](
+            ambiente, objetivo, velocidade
+        )
+
+        return a_estrela(
+            ambiente, origem, objetivo, velocidade, h
+        )
+
+    raise ValueError("Algoritmo desconhecido")

@@ -6,8 +6,7 @@
 
 from collections import deque
 
-from procura import a_estrela
-
+from procura import a_estrela, procurar
 
 def saltos_ate(ambiente, origem, maximo):
     # BFS limitada: devolve {nó: nº de saltos} para todos os nós a <= 'maximo' saltos.
@@ -24,12 +23,18 @@ def saltos_ate(ambiente, origem, maximo):
                 fila.append(vizinho)
     return saltos
 
-
+    
 class PerseguicaoDireta:
-    def __init__(self):
-        # Conhecimento PARTILHADO: id do intruso -> última posição conhecida.
-        # (Decisão da Fase 1: se um drone deteta, todos ficam a saber.)
+    def __init__(self, algoritmo="astar", heuristica="referencia"):
         self.conhecimento = {}
+        self.algoritmo = algoritmo
+        self.heuristica = heuristica
+
+    def procurar_percurso(self, ambiente, origem, destino, velocidade):
+        return procurar(
+            ambiente, origem, destino, velocidade,
+            self.algoritmo, self.heuristica
+        )
 
     def atualizar_conhecimento(self, ambiente, drones, intrusos, em_transito=()):
         # 1) Deteção: um intruso ativo é detetado se algum drone o vê dentro do seu alcance.
@@ -64,7 +69,7 @@ class PerseguicaoDireta:
         melhor = None
         for id_intruso in sorted(self.conhecimento):       # sorted -> desempate por id
             destino = self.conhecimento[id_intruso]
-            r = a_estrela(ambiente, drone.posicao, destino, drone.velocidade)
+            r = self.procurar_percurso(ambiente, drone.posicao, destino, drone.velocidade)
             if not r["sucesso"]:
                 continue
             if melhor is None or r["custo"] < melhor["custo"]:
@@ -72,6 +77,153 @@ class PerseguicaoDireta:
                           "caminho": r["caminho"], "custo": r["custo"]}
         return melhor
 
-    def decidir_todos(self, ambiente, drones):
+    def decidir_todos(self, ambiente, drones, em_transito=()):
         # Cada drone decide sozinho (sem olhar para o que os outros fazem)
         return {d.id: self.decidir(ambiente, d) for d in drones}
+
+
+
+class CoordenacaoCooperativa(PerseguicaoDireta):
+    def __init__(self, algoritmo="astar", heuristica="referencia"):
+        super().__init__(algoritmo, heuristica)
+        self.planos = {}
+
+    def atribuir_perseguidores(self, ambiente, drones, alvos_reservados=()):
+        planos = {}
+        livres = {d.id: d for d in drones}
+        alvos = set(self.conhecimento) - set(alvos_reservados)
+
+        while livres and alvos:
+            melhor = None
+
+            for id_drone, drone in sorted(livres.items()):
+                for alvo in sorted(alvos):
+                    destino = self.conhecimento[alvo]
+
+                    r = self.procurar_percurso(
+                        ambiente,
+                        drone.posicao,
+                        destino,
+                        drone.velocidade
+                    )
+
+                    if not r["sucesso"]:
+                        continue
+
+                    if melhor is None or r["custo"] < melhor["custo"]:
+                        melhor = {
+                            "drone": id_drone,
+                            "tipo": "perseguir",
+                            "alvo": alvo,
+                            "destino": destino,
+                            "caminho": r["caminho"],
+                            "custo": r["custo"]
+                        }
+
+            if melhor is None:
+                break
+
+            id_drone = melhor["drone"]
+            planos[id_drone] = melhor
+
+            del livres[id_drone]
+            alvos.remove(melhor["alvo"])
+
+        return planos, livres
+    
+    def atribuir_intercetores(self, ambiente, livres, saidas_reservadas=()):
+        planos = {}
+        saidas_guardadas = set(saidas_reservadas)
+
+        for alvo, posicao in sorted(self.conhecimento.items()):
+
+            previsao = a_estrela(
+                ambiente,
+                posicao,
+                ambiente.saidas,
+                velocidade=1
+            )
+
+            if not previsao["sucesso"]:
+                continue
+
+            saida = previsao["caminho"][-1]
+            tempo_intruso = previsao["custo"]
+
+            if saida in saidas_guardadas:
+                continue
+
+            melhor = None
+
+            for id_drone, drone in sorted(livres.items()):
+                r = a_estrela(
+                    ambiente,
+                    drone.posicao,
+                    saida,
+                    drone.velocidade
+                )
+
+                if not r["sucesso"]:
+                    continue
+
+                if r["custo"] > tempo_intruso:
+                    continue
+
+                if melhor is None or r["custo"] < melhor["custo"]:
+                    melhor = {
+                        "drone": id_drone,
+                        "tipo": "intercetar",
+                        "alvo": alvo,
+                        "destino": saida,
+                        "caminho": r["caminho"],
+                        "custo": r["custo"]
+                    }
+
+            if melhor is not None:
+                id_drone = melhor["drone"]
+                planos[id_drone] = melhor
+                saidas_guardadas.add(saida)
+                del livres[id_drone]
+
+        return planos    
+
+    def decidir_todos(self, ambiente, drones, em_transito=()):
+        planos = {}
+        alvos_reservados = set()
+        saidas_reservadas = set()
+
+        # Manter as tarefas dos drones em trânsito
+        for id_drone in em_transito:
+            plano = self.planos.get(id_drone)
+
+            if plano is None:
+                continue
+
+            if plano["alvo"] not in self.conhecimento:
+                continue
+
+            planos[id_drone] = plano
+
+            if plano["tipo"] == "perseguir":
+                alvos_reservados.add(plano["alvo"])
+            else:
+                saidas_reservadas.add(plano["destino"])
+
+        # Atribuir perseguidores
+        perseguidores, livres = self.atribuir_perseguidores(
+            ambiente, drones, alvos_reservados
+        )
+
+        planos.update(perseguidores)
+
+        # Atribuir intercetores
+        intercetores = self.atribuir_intercetores(
+            ambiente, livres, saidas_reservadas
+        )
+
+        planos.update(intercetores)
+
+        # Guardar as tarefas atuais
+        self.planos = planos
+
+        return {d.id: planos.get(d.id) for d in drones}
