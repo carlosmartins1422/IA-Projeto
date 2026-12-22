@@ -96,7 +96,7 @@ def para_markdown():
             f"({', '.join(str(n) for n in h.niveis)})",
             f"- Variáveis controladas: {'; '.join(h.fixas)}",
             f"- Cenários: {', '.join(h.cenarios)}",
-            f"- Métricas (principal primeiro): {', '.join(h.metricas)}",
+            f"- Métricas: {', '.join(h.metricas)}",
             f"- Critério: {h.criterio}",
         ]
     return "\n".join(linhas)

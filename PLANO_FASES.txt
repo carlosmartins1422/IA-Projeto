@@ -34,8 +34,8 @@ FASE 4 — ACRESCENTAR COORDENAÇÃO E HEURÍSTICAS PRÓPRIAS
 [X] Integrar algoritmos, heurísticas e coordenação no simulador e testar múltiplos drones com características diferentes. (main.py; cenarios/03_cooperacao.json)
 
 FASE 5 — EXECUTAR AS EXPERIÊNCIAS E ANALISAR OS RESULTADOS
-[ ] Formular pelo menos TRÊS hipóteses de investigação mensuráveis sobre captura, custos, recursos, heurísticas ou coordenação. (experiencias.py; relatório)
-[ ] Preparar cenários e níveis de dificuldade variando número e distribuição de drones, perfis de intrusos, bens, velocidades e dinâmica do mapa. (cenarios/)
+[X] Formular pelo menos TRÊS hipóteses de investigação mensuráveis sobre captura, custos, recursos, heurísticas ou coordenação. (experiencias.py; relatório)
+[X] Preparar cenários e níveis de dificuldade variando número e distribuição de drones, perfis de intrusos, bens, velocidades e dinâmica do mapa. (cenarios/)
 [ ] Registar métricas: taxa de captura/fuga, tempo até captura, custos operacionais, drones usados, bens obtidos, replaneamentos e nós explorados. (experiencias.py)
 [ ] Permitir execuções repetidas com as mesmas configurações e sementes aleatórias, para tornar as comparações justas. (experiencias.py)
 [ ] Comparar BFS vs. A*, heurística de referência vs. DUAS próprias, perseguição direta vs. coordenação original e os DOIS perfis de intrusos. (experiencias.py)
