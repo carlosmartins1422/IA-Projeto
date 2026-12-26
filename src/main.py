@@ -40,19 +40,19 @@ def mostrar_resultados(r):
 
 
 
-def criar(caminho, modo, algoritmo, heuristica):
+def criar(caminho, modo, algoritmo, heuristica, semente=None):
     estrategia = ESTRATEGIAS[modo](algoritmo, heuristica)
-    return Simulacao.carregar(caminho, estrategia=estrategia)
+    return Simulacao.carregar(caminho, estrategia=estrategia, semente=semente)
 
 
-def comparar(caminho):
+def comparar(caminho, semente=None):
     # O BFS não usa heurística, por isso só aparece uma vez por estratégia
     procuras = [("bfs", "referencia")] + [("astar", h) for h in HEURISTICAS]
     print(f"{'estratégia':<12}{'procura':<18}{'capt':>5}{'fug':>5}{'t':>5}"
           f"{'custo':>8}{'drones':>8}{'pesq':>6}{'nós':>6}{'ms':>8}")
     for modo in ESTRATEGIAS:
         for algoritmo, heuristica in procuras:
-            sim = criar(caminho, modo, algoritmo, heuristica)
+            sim = criar(caminho, modo, algoritmo, heuristica, semente)
             sim.executar()
             r = sim.resultados()
             nome = "bfs" if algoritmo == "bfs" else f"A* {heuristica}"
@@ -70,13 +70,14 @@ def main():
     p.add_argument("heuristica", nargs="?", default="referencia", choices=HEURISTICAS)
     p.add_argument("--silencioso", action="store_true", help="sem mapa nem pausas")
     p.add_argument("--comparar", action="store_true", help="corre todas as combinações")
+    p.add_argument("--semente", type=int, default=None, help="sorteia onde e quando entram os intrusos (repetível)")# o help serve para documentar o argumento na linha de comando
     args = p.parse_args()
 
     if args.comparar:
-        comparar(args.cenario)
+        comparar(args.cenario, args.semente)
         return
 
-    sim = criar(args.cenario, args.modo, args.algoritmo, args.heuristica)
+    sim = criar(args.cenario, args.modo, args.algoritmo, args.heuristica, args.semente)
     print("Estratégia:", args.modo)
     print("Algoritmo:", args.algoritmo)
     print("Heurística:", args.heuristica if args.algoritmo == "astar" else "Nenhuma")

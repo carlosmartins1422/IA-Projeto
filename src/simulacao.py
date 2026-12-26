@@ -18,6 +18,11 @@ from ambiente import Ambiente
 from agentes import Drone, Intruso
 from procura import custo_aresta, a_estrela
 from coordenacao import PerseguicaoDireta, saltos_ate
+import json
+import random
+import re
+
+
 # Cores
 AZUL = "\033[34m"
 VERMELHO = "\033[31m"
@@ -274,11 +279,17 @@ class Simulacao:
     # Construção a partir de um cenário JSON
     # ------------------------------------------------------------------
     @classmethod
-    def carregar(cls, caminho, estrategia=None):
+    def carregar(cls, caminho, estrategia=None, semente=None):
+        # semente=None: o cenário tal como está no JSON (comportamento de sempre).
+        # semente=N:    cada intruso entra por um ponto e num instante sorteados
+        #               (mesma semente -> mesma situação; ver _sortear_entradas).
         ambiente = Ambiente.carregar_json(caminho)
 
         with open(caminho, encoding="utf-8") as ficheiro:
             dados = json.load(ficheiro)
+
+        if semente is not None:
+            cls._sortear_entradas(ambiente, dados, semente)
 
         drones = [
             Drone(
@@ -306,6 +317,36 @@ class Simulacao:
         
         eventos = dados.get("eventos", [])
         return cls(ambiente, drones, intrusos, duracao, eventos= eventos, estrategia=estrategia)
+    
+    
+    @staticmethod
+    def _sortear_entradas(ambiente, dados, semente, distancia_minima=3, atraso_maximo=5):
+        # Repetições das experiências: a semente decide ONDE e QUANDO cada intruso entra.
+        #   - pontos de entrada: a lista "entradas" do cenário, se existir; senão, os nós
+        #     sem drone e sem bem a pelo menos 'distancia_minima' saltos de todos os drones;
+        #   - instante: o do cenário mais um atraso sorteado entre 0 e 'atraso_maximo'.
+        # O mapa, os drones, os bens e os eventos ficam iguais.
+        rng = random.Random(semente)     # gerador próprio: não depende de mais nada
+
+        entradas = dados.get("entradas")
+        if not entradas:
+            perto_de_drones = set()
+            for d in dados["drones"]:
+                perto_de_drones.update(saltos_ate(ambiente, d["posicao"], distancia_minima - 1))
+            locais_bens = {b["local"] for b in dados["bens"]}
+            entradas = [no for no in ambiente.grafo
+                        if no not in perto_de_drones and no not in locais_bens]
+        entradas = sorted(entradas)      # ordem fixa: o sorteio só depende da semente
+
+        n = len(dados["intrusos"])
+        if len(entradas) >= n:
+            posicoes = rng.sample(entradas, n)               # intrusos em sítios diferentes
+        else:
+            posicoes = [rng.choice(entradas) for _ in range(n)]
+
+        for intruso, posicao in zip(dados["intrusos"], posicoes):
+            intruso["posicao"] = posicao
+            intruso["tempo_entrada"] = intruso.get("tempo_entrada", 0) + rng.randint(0, atraso_maximo)
 
     # ------------------------------------------------------------------
     # Consultas auxiliares

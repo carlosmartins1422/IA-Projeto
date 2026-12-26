@@ -14,6 +14,7 @@ from ambiente import Ambiente
 from agentes import Drone, Intruso
 from procura import a_estrela, custo_caminho
 from simulacao import Simulacao
+from coordenacao import saltos_ate
 
 RAIZ = os.path.join(os.path.dirname(__file__), "..")
 
@@ -387,6 +388,39 @@ class TestEnergiaECustos(unittest.TestCase):
         s.passo()                                  # 1 passo parado
         # 5 (ativação) + 2*1 (voo) + 0.5*1 (parado) + 1*0 (recargas)
         self.assertEqual(s.resultados()["custo_total"], 7.5)
+        
+
+class TestSementes(unittest.TestCase):
+    CENARIO = os.path.join(RAIZ, "cenarios", "02_dinamico.json")
+
+    def entradas(self, semente):
+        s = Simulacao.carregar(self.CENARIO, semente=semente)
+        return {i.id: (i.posicao, i.tempo_entrada) for i in s.intrusos.values()}
+
+    def test_sem_semente_fica_como_no_json(self):
+        self.assertEqual(self.entradas(None), {"IN1": ("A1", 0), "IN2": ("F6", 0)})
+
+    def test_mesma_semente_da_a_mesma_situacao_e_o_mesmo_resultado(self):
+        self.assertEqual(self.entradas(7), self.entradas(7))
+        r1 = Simulacao.carregar(self.CENARIO, semente=7)
+        r2 = Simulacao.carregar(self.CENARIO, semente=7)
+        r1.executar()
+        r2.executar()
+        self.assertEqual(r1.registo, r2.registo)
+
+    def test_sementes_diferentes_dao_situacoes_diferentes(self):
+        situacoes = {tuple(sorted(self.entradas(s).items())) for s in range(1, 11)}
+        self.assertGreater(len(situacoes), 1)
+
+    def test_intrusos_entram_longe_dos_drones_e_fora_dos_bens(self):
+        s = Simulacao.carregar(self.CENARIO, semente=3)
+        bens = {b["local"] for b in s.ambiente.bens.values()}
+        for intruso in s.intrusos.values():
+            self.assertNotIn(intruso.posicao, bens)
+            for d in s.drones.values():
+                perto = saltos_ate(s.ambiente, d.posicao, 2)
+                self.assertNotIn(intruso.posicao, perto)
+            self.assertLessEqual(intruso.tempo_entrada, 5)
 
 
 
