@@ -8,8 +8,44 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from experiencias import (
-    SEMENTES, HIPOTESES, ic95_diferencas, resumo, avaliar_h1, avaliar_h2, avaliar_h3
+    CENARIOS, SEMENTES, HIPOTESES, simulacoes_h2, ic95_diferencas, resumo,
+    avaliar_h1, avaliar_h2, avaliar_h3, conclusao_h1, conclusao_h2, conclusao_h3
 )
+
+
+from simulacao import Simulacao
+from coordenacao import saltos_ate
+
+
+class TestEntradas(unittest.TestCase):
+    def test_h2_mesmas_entradas_nas_quatro_configuracoes(self):
+        sorteios = set()
+        for semente in SEMENTES:
+            simulacoes = simulacoes_h2(semente)
+            self.assertEqual(set(simulacoes), {1, 2, 3, 4})
+            entradas = set()
+            for sim in simulacoes.values():
+                entradas.add(tuple((i.id, i.posicao, i.tempo_entrada) for i in sim.intrusos.values()))
+                locais = {i.posicao for i in sim.intrusos.values()}
+                self.assertEqual(len(locais), len(sim.intrusos))
+                self.assertTrue(locais.isdisjoint(sim.ambiente.saidas))
+                self.assertTrue(locais.isdisjoint(b["local"] for b in sim.ambiente.bens.values()))
+                for d in sim.drones.values():
+                    self.assertTrue(locais.isdisjoint(saltos_ate(sim.ambiente, d.posicao, 2)))
+            self.assertEqual(len(entradas), 1)
+            sorteios.update(entradas)
+        self.assertGreater(len(sorteios), 1)
+
+    def test_sorteio_exclui_saidas_em_todos_os_cenarios(self):
+        for caminho in CENARIOS.rglob("*.json"):
+            sim = Simulacao.carregar(caminho, semente=1)
+            self.assertTrue(sim.entradas_validas().isdisjoint(sim.ambiente.saidas))
+            for i in sim.intrusos.values():
+                self.assertNotIn(i.posicao, sim.ambiente.saidas)
+
+    def test_basico_sem_locais_a_tres_saltos_mantem_entrada(self):
+        sim = Simulacao.carregar(CENARIOS / "01_basico.json", semente=3)
+        self.assertEqual(sim.intrusos["IN1"].posicao, "Entrada")
 
 
 class TestEstatistica(unittest.TestCase):
@@ -48,6 +84,53 @@ def _linhas_h1(taxa_dif=0.2, custo_coop=10.0):
                 "tempo_captura_medio": 5.0,
             })
     return linhas
+
+
+class TestConclusoes(unittest.TestCase):
+    def test_h1_aumento_captura_reducao_custo(self):
+        texto = conclusao_h1(avaliar_h1(_linhas_h1(0.20, 8)))
+        self.assertIn("CONFIRMADA", texto)
+        self.assertIn("aumentou 20,0 pontos percentuais", texto)
+        self.assertIn("diminuiu 20,0%", texto)
+
+    def test_h1_reducao_captura_aumento_custo(self):
+        texto = conclusao_h1(avaliar_h1(_linhas_h1(-0.15, 12)))
+        self.assertIn("REFUTADA", texto)
+        self.assertIn("diminuiu 15,0 pontos percentuais", texto)
+        self.assertIn("aumentou 20,0%", texto)
+        self.assertIn("limite de custo", texto)
+
+    def test_h1_inconclusiva_sem_diferenca_media(self):
+        linhas = _linhas_h1(0, 10)
+        for linha in linhas:
+            if linha["estrategia"] == "cooperativa":
+                linha["taxa_captura"] = 0.75 if linha["semente"] % 2 else 0.25
+        texto = conclusao_h1(avaliar_h1(linhas))
+        self.assertIn("INCONCLUSIVA", texto)
+        self.assertIn("inclui zero", texto)
+        self.assertIn("manteve-se", texto)
+
+    def test_h2_sem_ganhos_decrescentes(self):
+        taxas = {1: 0.25, 2: 0.25, 3: 0.5, 4: 0.75}
+        linhas = [{"n_drones": n, "semente": s, "taxa_captura": taxa,
+                   "custo_total": 10 - n, "custo_por_captura": 1}
+                  for n, taxa in taxas.items() for s in SEMENTES]
+        texto = conclusao_h2(avaliar_h2(linhas))
+        self.assertIn("REFUTADA", texto)
+        self.assertIn("diminuiu 3,0 unidades", texto)
+        self.assertIn("ganhos decrescentes e aumento do custo", texto)
+
+    def test_h3_mais_nos_e_custo_nao_otimo(self):
+        linhas = [{"heuristica": h, "sucesso": True, "nos_explorados": nos,
+                   "custo_do_caminho": custo, "custo_otimo": 10,
+                   "excesso_custo": custo - 10, "excesso_relativo": (custo - 10) / 10,
+                   "tempo_pesquisa_ms": 1}
+                  for h, nos, custo in [("referencia", 10, 10), ("obstaculos", 12, 11),
+                                        ("risco", 10, 10)]]
+        texto = conclusao_h3(avaliar_h3(linhas))
+        self.assertIn("aumentou 20,0%", texto)
+        self.assertIn("atingido em 0 de 1", texto)
+        self.assertIn("0 de 1 pesquisas excederam", texto)
 
 
 class TestHipoteses(unittest.TestCase):

@@ -25,8 +25,8 @@ def mostrar_resultados(r):
               f" | detetado ao fim de {texto(d['tempo_ate_detecao'], '{}')}"
               f" | capturado por {texto(d['capturado_por'], '{}')}"
               f" | bens {d['bens']} (valor {d['valor_bens']})")
-        
-        print(f"\nDrones: usados {r['drones_usados']}/{r['total_drones']}   "
+
+    print(f"\nDrones: usados {r['drones_usados']}/{r['total_drones']}   "
           f"custo total {r['custo_total']:.1f}   "
           f"custo por captura {texto(r['custo_por_captura'])}   "
           f"recargas {r['recargas']}   falhas de energia {r['falhas_energia']}")

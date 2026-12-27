@@ -470,49 +470,49 @@
   ],
   "eventos": [
     {
-      "tempo": 8,
-      "tipo": "porta",
-      "origem": "B3",
-      "destino": "C3",
-      "aberta": false
-    },
-    {
-      "tempo": 12,
-      "tipo": "barreira",
-      "origem": "C4",
-      "destino": "C5",
-      "ativa": true
-    },
-    {
-      "tempo": 16,
+      "tempo": 2,
       "tipo": "porta",
       "origem": "B3",
       "destino": "C3",
       "aberta": true
     },
     {
-      "tempo": 20,
-      "tipo": "porta",
-      "origem": "E3",
-      "destino": "E4",
-      "aberta": true
-    },
-    {
-      "tempo": 26,
+      "tempo": 3,
       "tipo": "barreira",
       "origem": "C4",
       "destino": "C5",
       "ativa": false
     },
     {
-      "tempo": 32,
+      "tempo": 5,
+      "tipo": "porta",
+      "origem": "B3",
+      "destino": "C3",
+      "aberta": false
+    },
+    {
+      "tempo": 8,
+      "tipo": "barreira",
+      "origem": "C4",
+      "destino": "C5",
+      "ativa": true
+    },
+    {
+      "tempo": 12,
+      "tipo": "porta",
+      "origem": "E3",
+      "destino": "E4",
+      "aberta": true
+    },
+    {
+      "tempo": 16,
       "tipo": "porta",
       "origem": "D4",
       "destino": "D5",
       "aberta": false
     },
     {
-      "tempo": 38,
+      "tempo": 20,
       "tipo": "porta",
       "origem": "D4",
       "destino": "D5",

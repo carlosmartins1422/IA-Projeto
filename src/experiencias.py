@@ -190,15 +190,34 @@ def experiencia_h1():
     return linhas
 
 
+def simulacoes_h2(semente):
+    """As quatro missões começam com os mesmos intrusos, locais e instantes."""
+    h = next(x for x in HIPOTESES if x.id == "H2")
+    simulacoes = {
+        n: Simulacao.carregar(CENARIOS / f"experiencias/drones_{n}.json",
+                              estrategia=CoordenacaoCooperativa("astar", "referencia"))
+        for n in h.niveis
+    }
+    comuns = set.intersection(*(s.entradas_validas() for s in simulacoes.values()))
+    if not comuns:
+        raise ValueError("H2 sem posições de entrada comuns às configurações.")
+    base = simulacoes[h.niveis[0]]
+    entradas = base.sortear_entradas(comuns, semente)
+    for sim in simulacoes.values():
+        if sim.intrusos.keys() != entradas.keys():
+            raise ValueError("A H2 exige os mesmos intrusos em todas as configurações.")
+        sim.aplicar_entradas(entradas)
+    return simulacoes
+
+
 def experiencia_h2():
     """H2: 1, 2, 3 e 4 drones iguais (cenários das experiências)."""
-    h = next(x for x in HIPOTESES if x.id == "H2")
     linhas = []
-    for n in h.niveis:
-        cenario = f"experiencias/drones_{n}.json"
-        caminho = CENARIOS / cenario
-        for semente in SEMENTES:
-            r = correr_simulacao(caminho, "cooperativa", "astar", "referencia", semente)
+    for semente in SEMENTES:
+        for n, sim in simulacoes_h2(semente).items():
+            cenario = f"experiencias/drones_{n}.json"
+            sim.executar()
+            r = sim.resultados()
             linhas.append({
                 "hipotese": "H2", "cenario": cenario, "semente": semente,
                 "estrategia": "cooperativa", "algoritmo": "astar",
@@ -221,6 +240,8 @@ def _estados_do_mapa(dados):
         for evento in eventos[:prefixo]:
             if evento["tipo"] == "porta":
                 ambiente.alterar_porta(evento["origem"], evento["destino"], evento["aberta"])
+            elif evento["tipo"] == "recarga":
+                ambiente.estacoes[evento["estacao"]]["disponivel"] = evento["disponivel"]
             else:
                 ambiente.alterar_barreira(evento["origem"], evento["destino"], evento["ativa"])
         estados.append((prefixo, ambiente))
@@ -564,6 +585,62 @@ def _tabela(cabecalho, linhas):
     return "\n".join(out)
 
 
+def _variacao(diferenca, unidade="%", escala=100):
+    """Descreve uma diferença relativa ou uma diferença entre duas taxas."""
+    if diferenca is None:
+        return "não pôde ser comparado"
+    if diferenca == 0:
+        return "manteve-se"
+    verbo = "aumentou" if diferenca > 0 else "diminuiu"
+    valor = abs(escala * diferenca)
+    numero = f"{valor:.1f}" if valor >= 0.05 else "menos de 0,1"
+    return f"{verbo} {numero.replace('.', ',')}{unidade}"
+
+
+def _criterios(avaliacao, nomes):
+    faltam = [nome for chave, nome in nomes.items() if not avaliacao[chave]]
+    if not faltam:
+        return "Todos os critérios foram cumpridos."
+    if len(faltam) == 1:
+        return f"O critério de {faltam[0]} não foi cumprido."
+    return "Não foram cumpridos os critérios de " + ", ".join(faltam[:-1]) + " e " + faltam[-1] + "."
+
+
+def conclusao_h1(a):
+    taxa = a["blocos"]["agregado"]["taxa"]
+    captura = _variacao(taxa["media"], " pontos percentuais") if taxa["media"] is not None else "não pôde ser comparada"
+    custo = _variacao(a["variacao_custo"])
+    criterios = _criterios(a, {"cond_taxa": "ganho de captura", "cond_custo": "limite de custo"})
+    if a["veredicto"] == "INCONCLUSIVA":
+        criterios = "O intervalo de confiança de 95% da diferença de captura inclui zero. " + criterios
+    return (f"**H1 — {a['veredicto']}**. Na comparação agregada com a perseguição direta, "
+            f"a taxa de captura da cooperativa {captura} e o custo médio {custo}. {criterios}")
+
+
+def conclusao_h2(a):
+    subida = _variacao(a["d13"]["media"], " pontos percentuais")
+    ganho_12 = _variacao(a["ganho_12"], " pontos percentuais")
+    ganho_34 = _variacao(a["ganho_34"], " pontos percentuais")
+    custo = _variacao(a["medias"][4]["custo_total"] - a["medias"][1]["custo_total"], " unidades", escala=1)
+    criterios = _criterios(a, {"cond_subida": "subida de 1 para 3 drones",
+                                "cond_ganhos": "ganhos decrescentes", "cond_custo": "aumento do custo"})
+    return (f"**H2 — {a['veredicto']}**. De 1 para 3 drones, a taxa de captura {subida}. "
+            f"De 1 para 2 {ganho_12} e de 3 para 4 {ganho_34}. "
+            f"O custo médio de 1 para 4 drones {custo}. {criterios}")
+
+
+def conclusao_h3(a):
+    nos = _variacao(-a["reducao_nos"])
+    excesso = f"{100 * a['excesso_medio']:.1f}".replace(".", ",")
+    criterios = _criterios(a, {"cond_obst": "desempenho da heurística de obstáculos",
+                                "cond_risco": "desempenho da heurística de risco"})
+    return (f"**H3 — {a['veredicto']}**. Com a heurística de obstáculos, o número médio de nós "
+            f"explorados {nos} face à referência (meta de redução de 10%). O custo ótimo foi atingido em "
+            f"{a['total']['obstaculos'] - a['obst_pior']} de {a['total']['obstaculos']} pesquisas. "
+            f"Com a heurística de risco, {a['risco_pior']} de {a['total']['risco']} pesquisas "
+            f"excederam o custo ótimo. O excesso médio no conjunto foi de {excesso}%. {criterios}")
+
+
 def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
                         comparacao_procura=(), comparacao_perfis=()):
     destino.mkdir(parents=True, exist_ok=True)
@@ -666,8 +743,8 @@ def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
               f'{_formata(a1["blocos"][c]["tempo"]["ic_sup"], 2)}]']
              for c in nomes]),
         "",
-        f"- Variação média do custo (agregado): "
-        f"{_formata(100 * a1['variacao_custo'], 1)}%",
+        f"- O custo médio agregado "
+        f"{_variacao(a1['variacao_custo'])}.",
         f"- Critério taxa: {'cumprido' if a1['cond_taxa'] else 'não cumprido'}; "
         f"critério custo: {'cumprido' if a1['cond_custo'] else 'não cumprido'}.",
         f"- **Veredicto H1: {a1['veredicto']}**",
@@ -715,8 +792,8 @@ def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
               _formata(a3["medias_custo"][k], 2), _formata(a3["medias_ms"][k], 3)]
              for k in ("referencia", "obstaculos", "risco")]),
         "",
-        f"- `obstaculos`: redução média de nós = {_formata(100 * a3['reducao_nos'], 1)}%; "
-        f"pesquisas piores que o ótimo = {a3['obst_pior']}.",
+        f"- `obstaculos`: o número médio de nós {_variacao(-a3['reducao_nos'])}. "
+        f"Pesquisas sem custo ótimo = {a3['obst_pior']}.",
         f"- `risco`: pesquisas com caminho acima do ótimo = {a3['risco_pior']}; "
         f"excesso médio de custo = {_formata(100 * a3['excesso_medio'], 1)}%.",
         f"- Critérios: obstáculos {'cumprido' if a3['cond_obst'] else 'não cumprido'}; "
@@ -777,30 +854,13 @@ def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
     linhas += [
         "## Leitura dos resultados",
         "",
-        f"- H1: a coordenação cooperativa melhora a taxa de captura agregada em "
-        f"{_formata(100 * (a1['blocos']['agregado']['taxa']['media'] or 0), 1)} "
-        f"pontos percentuais e reduz o custo total em "
-        f"{_formata(-100 * a1['variacao_custo'], 1)}%. O efeito é forte em "
-        f"`02_dinamico.json` e pequeno em `03_cooperacao.json`; o ganho agregado "
-        f"fica abaixo dos 10 pontos percentuais exigidos pelo critério, pelo que "
-        f"a hipótese não é confirmada tal como formulada.",
-        f"- H2: mais drones aumentam claramente a taxa de captura (de "
-        f"{_formata(a2['medias'][1]['taxa_captura'])} para "
-        f"{_formata(a2['medias'][4]['taxa_captura'])}), com ganhos decrescentes "
-        f"a partir de 3 drones e custo total crescente; o custo por captura "
-        f"estabiliza em 3–4 drones.",
-        f"- H3: `obstaculos` mantém o custo ótimo em todas as pesquisas mas só "
-        f"reduz {_formata(100 * a3['reducao_nos'], 1)}% dos nós (o mapa tem "
-        f"poucas ligações bloqueadas em cada estado, logo a informação extra é "
-        f"reduzida); `risco` encontra caminhos mais caros em "
-        f"{a3['risco_pior']} pesquisas, com excesso médio de "
-        f"{_formata(100 * a3['excesso_medio'], 1)}%, confirmando que não é "
-        f"admissível.",
+        conclusao_h1(a1),
         "",
-        "Os veredictos são calculados automaticamente a partir dos critérios "
-        "fixados em `HIPOTESES.md`; uma hipótese refutada não invalida o "
-        "sistema, apenas indica que o efeito observado não atinge o limiar "
-        "definido à priori.",
+        conclusao_h2(a2),
+        "",
+        conclusao_h3(a3),
+        "",
+        "Os veredictos seguem os critérios definidos em `HIPOTESES.md`.",
         "",
     ]
     Path(caminho_relatorio).write_text("\n".join(linhas), encoding="utf-8")

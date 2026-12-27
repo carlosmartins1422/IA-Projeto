@@ -1,5 +1,25 @@
 # Trabalho de IA 2026/27 — Estrutura mínima
 
+## Demonstração de avarias nas estações de recarga
+
+```bash
+python3 src/main.py cenarios/09_recargas.json cooperativa astar referencia
+```
+
+Avança sem alterar a semente. No instante 1, o DR2 perde a reserva de R2.
+No instante 3, o DR1 interrompe a carga em R1 e reserva R3. No instante 4,
+R3 também falha e o drone termina a travessia em curso. No instante 8,
+o DR1 volta a carregar em R1. A vermelho, o símbolo de recarga indica uma avaria.
+
+Exemplo de evento na lista `eventos` do cenário
+
+```json
+{"tempo": 3, "tipo": "recarga", "estacao": "R1", "disponivel": false}
+```
+
+Usa `true` para reativar a estação. A falha no instante 3 mantém a energia
+recebida entre os instantes 2 e 3. O nó continua transitável.
+
 ## Executar e gerar resultados
 
 Todos os comandos são executados a partir da pasta do projeto. O programa usa apenas

@@ -5,6 +5,8 @@
 # replaneamento serão acrescentados quando essas funcionalidades existirem.
 
 import os
+from contextlib import redirect_stdout
+from io import StringIO
 import sys
 import unittest
 
@@ -13,8 +15,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from ambiente import Ambiente
 from agentes import Drone, Intruso
 from procura import a_estrela, custo_caminho
-from simulacao import Simulacao
-from coordenacao import saltos_ate
+from simulacao import Simulacao, FUNDO_VERDE, BRANCO, RESET
+from coordenacao import saltos_ate, CoordenacaoCooperativa
 
 RAIZ = os.path.join(os.path.dirname(__file__), "..")
 
@@ -39,6 +41,68 @@ def intruso(id, pos, velocidade=1, perfil="recolhedor"):
 
 def sim(drones=(), intrusos=(), duracao=100, ambiente=None, perseguicao= False):
     return Simulacao(ambiente or mapa(), list(drones), list(intrusos), duracao, perseguicao=perseguicao)
+
+
+class TestAlvos(unittest.TestCase):
+    def test_intercetor_termina_so_a_aresta_atual_apos_captura(self):
+        estrategia = CoordenacaoCooperativa("bfs")
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "03_cooperacao.json"), estrategia)
+        s.executar(max_passos=2)
+        self.assertEqual(s.drones["DR3"].alvo, "IN1")
+        s.passo()
+        self.assertEqual(s.intrusos["IN1"].estado, "capturado")
+        self.assertIsNone(s.drones["DR1"].tarefa)
+        self.assertIsNone(s.drones["DR3"].tarefa)
+        self.assertNotIn("IN1", estrategia.conhecimento)
+        self.assertNotIn("DR3", estrategia.planos)
+        self.assertEqual(s.percursos["DR3"], ["B2"])
+        s.passo()
+        self.assertEqual(s.drones["DR3"].posicao, "B2")
+        self.assertEqual(s.percursos["DR3"], [])
+
+    def test_fuga_liberta_perseguidor_em_transito(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B", 3)
+        a.adicionar_ligacao("B", "C", 1)
+        a.adicionar_saida("C")
+        d = drone("DR1", "A")
+        s = Simulacao(a, [d], [intruso("IN1", "B")])
+        s.passo()
+        self.assertEqual(s.intrusos["IN1"].estado, "fugido")
+        self.assertIsNone(d.tarefa)
+        self.assertIsNone(d.alvo)
+        self.assertIn(d.id, s.movimentos)
+
+    def test_captura_no_corredor_limpa_alvo_no_mesmo_passo(self):
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
+        s.passo()
+        self.assertIn("IN1", s.capturas_nas_arestas)
+        self.assertNotIn("IN1", s.estrategia.velocidades_detetadas)
+        self.assertTrue(all(d.alvo != "IN1" for d in s.drones.values()))
+
+
+class TestCapturaNoMapa(unittest.TestCase):
+    def test_captura_so_na_aresta_e_so_no_passo_do_encontro(self):
+        marca = f"{FUNDO_VERDE}{BRANCO}CAPT{RESET}"
+        for destino, comprimento in [("A2", 2), ("B1", 1)]:
+            with self.subTest(destino=destino):
+                a = Ambiente()
+                a.adicionar_ligacao("A1", destino, comprimento)
+                s = sim([drone("DR1", destino)], [intruso("IN1", "A1")], ambiente=a)
+                s.atribuir_percurso("DR1", [destino, "A1"])
+                s.atribuir_percurso("IN1", ["A1", destino])
+                with redirect_stdout(StringIO()) as saida:
+                    s.passo(mostrar=True)
+                mapa = saida.getvalue().split(" - Drone   ")[0]
+                self.assertEqual(mapa.count(marca), 1)
+                self.assertNotIn("IN1", mapa)
+                if destino == "A2":
+                    self.assertIn(f"|{marca} |", mapa)
+                else:
+                    self.assertIn(f"    {marca}      ", mapa)
+                with redirect_stdout(StringIO()) as seguinte:
+                    s.passo(mostrar=True)
+                self.assertNotIn(marca, seguinte.getvalue().split(" - Drone   ")[0])
 
 
 class TestTempo(unittest.TestCase):
@@ -232,12 +296,30 @@ class TestEventos(unittest.TestCase):
         s.passo()
         self.assertTrue(s.ambiente.portas[frozenset(("B", "C"))])   # continua aberta
         self.assertTrue(any("recusado" in t for _, t in s.registo))
+        self.assertFalse(s.alteracoes_do_passo)
 
     def test_evento_sem_efeito(self):
         ev = [{"tempo": 1, "tipo": "porta", "origem": "B", "destino": "C", "aberta": True}]
         s = self.com_eventos(self.mapa_eventos(True), ev)
         s.passo()
         self.assertTrue(any("sem efeito" in t for _, t in s.registo))
+        self.assertFalse(s.alteracoes_do_passo)
+
+    def test_eventos_aparecem_antes_do_mapa_apenas_no_passo_certo(self):
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
+        s.passo()
+        with redirect_stdout(StringIO()) as porta:
+            s.passo(mostrar=True)
+        texto = porta.getvalue()
+        self.assertLess(texto.index("Eventos do ambiente"), texto.index("Porta B3-C3 abriu"))
+        self.assertLess(texto.index("Porta B3-C3 abriu"), texto.index("┌────┐"))
+        with redirect_stdout(StringIO()) as barreira:
+            s.passo(mostrar=True)
+        self.assertIn("Barreira C4-C5 desativada", barreira.getvalue())
+        self.assertNotIn("Porta B3-C3", barreira.getvalue())
+        with redirect_stdout(StringIO()) as sem_eventos:
+            s.passo(mostrar=True)
+        self.assertNotIn("Eventos do ambiente", sem_eventos.getvalue())
 
     def test_barreira_ativa_e_desativa(self):
         a = self.mapa_eventos(True)
@@ -336,6 +418,51 @@ class TestPerfisIntrusos(unittest.TestCase):
         self.assertEqual(s._drones_visiveis(s.intrusos["IN1"]), {"C": 2})
         s.intrusos["IN1"].alcance_deteccao = 1
         self.assertEqual(s._drones_visiveis(s.intrusos["IN1"]), {})
+
+
+class TestPercecaoNasArestas(unittest.TestCase):
+    def setUp(self):
+        self.d = drone("DR1", "C")
+        self.i = intruso("IN1", "A", perfil="oportunista")
+        self.s = sim([self.d], [self.i])
+
+    def atravessar(self):
+        self.s.atribuir_percurso("DR1", ["C", "B"])
+        self.s._iniciar_travessias()
+
+    def test_destino_do_drone_conhecido_desencadeia_fuga(self):
+        self.assertEqual(self.s._drones_visiveis(self.i), {"C": 2})
+        self.atravessar()
+        self.assertEqual(self.s._drones_visiveis(self.i), {"B": 1})
+        self.assertEqual(self.d.posicao, "C")
+        self.s._resolver_intrusos()
+        self.assertTrue(self.i.a_fugir)
+
+    def test_primeira_detecao_nao_acontece_na_aresta(self):
+        self.atravessar()
+        self.assertEqual(self.s._drones_visiveis(self.i), {})
+        self.assertFalse(self.i.drones_conhecidos)
+
+    def test_ambos_os_extremos_tem_de_estar_ao_alcance(self):
+        self.s._drones_visiveis(self.i)
+        self.atravessar()
+        self.i.alcance_deteccao = 1
+        self.assertEqual(self.s._drones_visiveis(self.i), {})
+
+    def test_porta_fechada_impede_seguimento_mesmo_com_rota_alternativa(self):
+        self.s.ambiente.adicionar_ligacao("A", "C", 3)
+        self.s._drones_visiveis(self.i)
+        self.atravessar()
+        self.s.ambiente.alterar_porta("B", "C", False)
+        self.assertEqual(self.s._drones_visiveis(self.i), {})
+
+    def test_esquece_drone_ausente_na_ultima_posicao(self):
+        self.s._drones_visiveis(self.i)
+        self.i.posicao = "C"
+        self.d.posicao = "D"
+        self.i.alcance_deteccao = 0
+        self.assertEqual(self.s._drones_visiveis(self.i), {})
+        self.assertFalse(self.i.drones_conhecidos)
 
 
 class TestEnergiaECustos(unittest.TestCase):

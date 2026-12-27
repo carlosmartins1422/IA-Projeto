@@ -27,6 +27,37 @@ def custo_caminho(ambiente, caminho, velocidade):
     return total
 
 
+def rota_recarga(ambiente, origem, consumo, estacoes):
+    """Dijkstra nas ligações abertas. Devolve (energia, estação, caminho) ou None."""
+    destinos = {}
+    for identificador in sorted(estacoes):
+        local = ambiente.estacoes[identificador]["local"]
+        destinos.setdefault(local, identificador)
+    if not destinos:
+        return None
+
+    custos = {origem: 0}
+    pai = {origem: None}
+    fila = [(0, origem)]
+    while fila:
+        energia, no = heapq.heappop(fila)
+        if energia > custos[no]:
+            continue
+        if no in destinos:
+            caminho = [no]
+            while pai[caminho[-1]] is not None:
+                caminho.append(pai[caminho[-1]])
+            return energia, destinos[no], caminho[::-1]
+
+        for vizinho, comprimento in ambiente.vizinhos(no).items():
+            novo = energia + comprimento * consumo
+            if novo < custos.get(vizinho, math.inf):
+                custos[vizinho] = novo
+                pai[vizinho] = no
+                heapq.heappush(fila, (novo, vizinho))
+    return None
+
+
 def bfs(ambiente, origem, objetivo, velocidade=1):
     # Procura Primeiro em Largura (fronteira FIFO + conjunto explorado).
     # objetivo: um nó (str) ou um conjunto de nós (ex.: ambiente.saidas).

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from ambiente import Ambiente
 from agentes import Drone, Intruso
-from coordenacao import PerseguicaoDireta, saltos_ate
+from coordenacao import CoordenacaoCooperativa, PerseguicaoDireta, saltos_ate
 
 
 def linha():
@@ -40,10 +40,54 @@ class TestSaltos(unittest.TestCase):
 
 
 class TestDeteccao(unittest.TestCase):
+    def test_intercecao_usa_velocidade_partilhada_apos_detecao(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "S", 6)
+        a.adicionar_ligacao("B", "S", 3)
+        a.adicionar_saida("S")
+        p = CoordenacaoCooperativa()
+        livre = drone("DR2", "B", alcance=0)
+        i = Intruso("IN1", "A", 3, "recolhedor")
+        p.atualizar_conhecimento(a, [livre], [i])
+        self.assertEqual(p.velocidades_detetadas, {})
+        observador = drone("DR1", "S")
+        p.atualizar_conhecimento(a, [observador, livre], [i])
+        # O intruso chega em 2 passos e o intercetor em 3.
+        self.assertEqual(p.atribuir_intercetores(a, {livre.id: livre}), {})
+        i.velocidade = 2
+        p.atualizar_conhecimento(a, [livre], [i])
+        self.assertEqual(p.velocidades_detetadas, {"IN1": 3})
+        # Com nova deteção, ambos chegam em 3 passos.
+        p.atualizar_conhecimento(a, [observador, livre], [i])
+        self.assertEqual(p.atribuir_intercetores(a, {livre.id: livre})["DR2"]["alvo"], i.id)
+        i.estado = "fugido"
+        p.atualizar_conhecimento(a, [livre], [i])
+        self.assertEqual(p.velocidades_detetadas, {})
+
     def test_detecta_dentro_do_alcance_e_nao_fora(self):
         p = PerseguicaoDireta()
         det = p.atualizar_conhecimento(linha(), [drone("DR1", "A")], [intruso("IN1", "C"), intruso("IN2", "E")])
         self.assertEqual(det, {"IN1": "C"})
+        self.assertEqual(p.conhecimento, {"IN1": "C"})
+
+    def test_segue_intruso_conhecido_ao_chegar_a_origem_da_aresta(self):
+        p = PerseguicaoDireta()
+        d, i = drone("DR1", "A"), intruso("IN1", "C")
+        p.atualizar_conhecimento(linha(), [d], [i])
+        d.posicao = "C"
+        movimentos = {"IN1": {"origem": "C", "destino": "D"}}
+        p.atualizar_conhecimento(linha(), [d], [i], movimentos)
+        self.assertEqual(p.decidir(linha(), d)["caminho"], ["C", "D"])
+        self.assertEqual(i.posicao, "C")
+
+    def test_travessia_nao_revela_intruso_novo_nem_destino_fora_do_alcance(self):
+        p = PerseguicaoDireta()
+        d, i = drone("DR1", "C"), intruso("IN1", "C")
+        movimentos = {"IN1": {"origem": "C", "destino": "D"}}
+        self.assertEqual(p.atualizar_conhecimento(linha(), [d], [i], movimentos), {})
+        d.posicao = "A"
+        p.atualizar_conhecimento(linha(), [d], [i])
+        p.atualizar_conhecimento(linha(), [d], [i], movimentos)
         self.assertEqual(p.conhecimento, {"IN1": "C"})
 
     def test_conhecimento_e_partilhado(self):

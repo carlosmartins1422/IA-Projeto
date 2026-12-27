@@ -24,6 +24,7 @@ class Drone:
         self.consumo_movimento = consumo_movimento
         self.consumo_parado = consumo_parado
         self.taxa_recarga = taxa_recarga
+        self.estacao_reservada = None
 
         # Custos operacionais
         self.custo_ativacao = custo_ativacao
@@ -36,6 +37,7 @@ class Drone:
 
         # Estado da missão
         self.tarefa = None
+        self.alvo = None  # ID do intruso perseguido ou intercetado
         self.estado = "disponivel"
 
         # Estatísticas
@@ -67,7 +69,8 @@ class Intruso:
         self.evita_drones = PERFIS[perfil]["evita_drones"]
         
         self.alcance_deteccao = alcance_deteccao
-        self.drones_vistos = frozenset()# posicao dos drones vistos na ultima decisao
+        self.drones_vistos = frozenset()  # posições visíveis na última decisão
+        self.drones_conhecidos = {}  # ID -> última posição observada por este intruso
         self.a_fugir = False
         
         

@@ -25,9 +25,23 @@ def saltos_ate(ambiente, origem, maximo):
     return saltos
 
     
+def posicao_observada(ambiente, agente, visiveis, movimentos, conhecidos):
+    """Primeira deteção num nó. Numa travessia visível, prever o destino."""
+    if agente.id not in movimentos:
+        return agente.posicao if agente.posicao in visiveis else None
+    if agente.id not in conhecidos:
+        return None
+    movimento = movimentos[agente.id]
+    origem, destino = movimento["origem"], movimento["destino"]
+    if origem in visiveis and destino in visiveis and destino in ambiente.vizinhos(origem):
+        return destino
+    return None
+
+
 class PerseguicaoDireta:
     def __init__(self, algoritmo="astar", heuristica="referencia"):
         self.conhecimento = {}
+        self.velocidades_detetadas = {}
         self.algoritmo = algoritmo
         self.heuristica = heuristica
         self.n_pesquisas = 0
@@ -49,6 +63,10 @@ class PerseguicaoDireta:
         self.nos_explorados += r["nos_explorados"]
         return r
 
+    def esquecer_alvo(self, alvo):
+        self.conhecimento.pop(alvo, None)
+        self.velocidades_detetadas.pop(alvo, None)
+
     def atualizar_conhecimento(self, ambiente, drones, intrusos, em_transito=()):
         # 1) Deteção: um intruso ativo é detetado se algum drone o vê dentro do seu alcance.
         ativos = {i.id: i for i in intrusos if i.estado == "ativo"}
@@ -56,23 +74,25 @@ class PerseguicaoDireta:
         for drone in drones:
             visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
             for id_intruso, intruso in ativos.items():
-                if (id_intruso not in em_transito # intruso em transito (ainda não chegou ao destino) não é detetado
-                    and intruso.posicao in visiveis):
-                    detetados[id_intruso] = intruso.posicao
+                posicao = posicao_observada(ambiente, intruso, visiveis, em_transito, self.conhecimento)
+                if posicao is not None:
+                    detetados[id_intruso] = posicao
 
         # 2) Esquecer intrusos que já não estão ativos (capturados ou fugidos)
         for id_intruso in list(self.conhecimento):
             if id_intruso not in ativos:
-                del self.conhecimento[id_intruso]
+                self.esquecer_alvo(id_intruso)
 
-        # 3) Guardar as posições vistas agora
+        # 3) Partilhar a posição e a velocidade apenas dos intrusos observados.
         self.conhecimento.update(detetados)
+        for id_intruso in detetados:
+            self.velocidades_detetadas[id_intruso] = ativos[id_intruso].velocidade
 
         # 4) Se um drone chegou à última posição conhecida e o intruso não lá está,
         #    a pista perdeu-se: esquecer
         for id_intruso, posicao in list(self.conhecimento.items()):
             if id_intruso not in detetados and any(d.posicao == posicao for d in drones):
-                del self.conhecimento[id_intruso]
+                self.esquecer_alvo(id_intruso)
 
         return detetados
 
@@ -100,6 +120,11 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
     def __init__(self, algoritmo="astar", heuristica="referencia"):
         super().__init__(algoritmo, heuristica)
         self.planos = {}
+
+    def esquecer_alvo(self, alvo):
+        super().esquecer_alvo(alvo)
+        self.planos = {ident: plano for ident, plano in self.planos.items()
+                       if plano["alvo"] != alvo}
 
     def atribuir_perseguidores(self, ambiente, drones, alvos_reservados=()):
         planos = {}
@@ -154,7 +179,7 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
                 ambiente,
                 posicao,
                 ambiente.saidas,
-                velocidade=1
+                velocidade=self.velocidades_detetadas[alvo]
             )
 
             if not previsao["sucesso"]:
