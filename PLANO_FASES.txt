@@ -36,10 +36,10 @@ FASE 4 — ACRESCENTAR COORDENAÇÃO E HEURÍSTICAS PRÓPRIAS
 FASE 5 — EXECUTAR AS EXPERIÊNCIAS E ANALISAR OS RESULTADOS
 [X] Formular pelo menos TRÊS hipóteses de investigação mensuráveis sobre captura, custos, recursos, heurísticas ou coordenação. (experiencias.py; relatório)
 [X] Preparar cenários e níveis de dificuldade variando número e distribuição de drones, perfis de intrusos, bens, velocidades e dinâmica do mapa. (cenarios/)
-[QUASE] Registar métricas: taxa de captura/fuga, tempo até captura, custos operacionais, drones usados, bens obtidos, replaneamentos e nós explorados. (experiencias.py)
+[X] Registar métricas: taxa de captura/fuga, tempo até captura, custos operacionais, drones usados, bens obtidos, replaneamentos e nós explorados. (experiencias.py)
 [X] Permitir execuções repetidas com as mesmas configurações e sementes aleatórias, para tornar as comparações justas. (experiencias.py)
-[ ] Comparar BFS vs. A*, heurística de referência vs. DUAS próprias, perseguição direta vs. coordenação original e os DOIS perfis de intrusos. (experiencias.py)
-[ ] Guardar resultados e produzir tabelas ou gráficos simples; interpretar criticamente os resultados e validar ou refutar as TRÊS hipóteses. (experiencias.py; relatório)
+[X] Comparar BFS vs. A*, heurística de referência vs. DUAS próprias, perseguição direta vs. coordenação original e os DOIS perfis de intrusos. (experiencias.py; main.py --comparar)
+[X] Guardar resultados e produzir tabelas ou gráficos simples; interpretar criticamente os resultados e validar ou refutar as TRÊS hipóteses. (experiencias.py -> relatorio/RESULTADOS.md, relatorio/resultados/)
 
 FASE 6 — TESTAR, DOCUMENTAR E ENTREGAR
 [ ] Testar casos-limite da procura: sem rota momentânea, rotas de diferentes custos, mudanças do grafo e validade dos caminhos. (testes/test_procura.py)

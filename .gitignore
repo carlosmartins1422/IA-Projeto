@@ -3,6 +3,17 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
 .vscode/
 .idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
 *.log
+relatorio/resultados/
+relatorio/resultados/
