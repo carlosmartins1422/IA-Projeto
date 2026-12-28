@@ -122,3 +122,9 @@ Temos 2 tipos de perfis nos intrusos:
 31) Enquanto a missão decorrer, o sentinela sem tarefa regressa à posição inicial e vigia esse nó. A recarga, a perseguição e a interceção têm prioridade.
 
 32) O guarda patrulha o raio do bem, preferindo nós há mais tempo sem observação e, em empate, sem visita. Após um roubo, protege o bem acessível mais próximo em ligações. Sem bens, explora o mapa acessível.
+
+33) O perimetral ronda o bem no sentido horário pelo circuito com menos ligações dentro do raio. Sem circuito válido, adota a patrulha do guarda.
+
+34) O explorador prioriza zonas nunca vistas e depois as mais antigas. Desempata pela cobertura por tempo de viagem, dando peso duplo aos nós com bens disponíveis. Se já observar toda a zona acessível, fica a vigiar.
+
+35) Nas estratégias cooperativas, os drones reservam destinos de patrulha e partilham a cobertura prevista. A reserva não conta como observação e é recalculada a cada decisão.

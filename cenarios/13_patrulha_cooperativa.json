@@ -1,0 +1,130 @@
+{
+  "_descricao": "Dois exploradores iguais começam em B4. Comparar a cobertura antes da entrada do primeiro intruso em T15.",
+  "id": "patrulha_cooperativa",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "C1", "C2", "C3", "C4", "C5", "C6", "C7"],
+    "arestas": [
+      {"origem": "A1", "destino": "A2", "comprimento": 1},
+      {"origem": "A1", "destino": "B1", "comprimento": 1},
+      {"origem": "A2", "destino": "A3", "comprimento": 1},
+      {"origem": "A2", "destino": "B2", "comprimento": 1},
+      {"origem": "A3", "destino": "A4", "comprimento": 1},
+      {"origem": "A3", "destino": "B3", "comprimento": 1},
+      {"origem": "A4", "destino": "A5", "comprimento": 1},
+      {"origem": "A4", "destino": "B4", "comprimento": 1},
+      {"origem": "A5", "destino": "A6", "comprimento": 1},
+      {"origem": "A5", "destino": "B5", "comprimento": 1},
+      {"origem": "A6", "destino": "A7", "comprimento": 1},
+      {"origem": "A6", "destino": "B6", "comprimento": 1},
+      {"origem": "A7", "destino": "B7", "comprimento": 1},
+      {"origem": "B1", "destino": "B2", "comprimento": 1},
+      {"origem": "B1", "destino": "C1", "comprimento": 1},
+      {"origem": "B2", "destino": "B3", "comprimento": 1},
+      {"origem": "B2", "destino": "C2", "comprimento": 1},
+      {"origem": "B3", "destino": "B4", "comprimento": 1},
+      {"origem": "B3", "destino": "C3", "comprimento": 1},
+      {"origem": "B4", "destino": "B5", "comprimento": 1},
+      {"origem": "B4", "destino": "C4", "comprimento": 1},
+      {"origem": "B5", "destino": "B6", "comprimento": 1},
+      {"origem": "B5", "destino": "C5", "comprimento": 1},
+      {"origem": "B6", "destino": "B7", "comprimento": 1},
+      {"origem": "B6", "destino": "C6", "comprimento": 1},
+      {"origem": "B7", "destino": "C7", "comprimento": 1},
+      {"origem": "C1", "destino": "C2", "comprimento": 1},
+      {"origem": "C2", "destino": "C3", "comprimento": 1},
+      {"origem": "C3", "destino": "C4", "comprimento": 1},
+      {"origem": "C4", "destino": "C5", "comprimento": 1},
+      {"origem": "C5", "destino": "C6", "comprimento": 1},
+      {"origem": "C6", "destino": "C7", "comprimento": 1}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [
+    {
+      "id": "BEM1",
+      "local": "B2",
+      "valor": 100
+    },
+    {
+      "id": "BEM2",
+      "local": "B6",
+      "valor": 100
+    }
+  ],
+  "saidas": [
+    "B1",
+    "B7"
+  ],
+  "recargas": [
+    {
+      "id": "EST1",
+      "local": "A1",
+      "disponivel": true
+    },
+    {
+      "id": "EST2",
+      "local": "C7",
+      "disponivel": true
+    }
+  ],
+  "drones": [
+    {
+      "id": "DR1",
+      "posicao": "B4",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 1,
+      "tarefa": null,
+      "perfil": "explorador"
+    },
+    {
+      "id": "DR2",
+      "posicao": "B4",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 1,
+      "tarefa": null,
+      "perfil": "explorador"
+    }
+  ],
+  "intrusos": [
+    {
+      "id": "IN1",
+      "posicao": "A1",
+      "perfil": "recolhedor",
+      "velocidade": 1,
+      "tempo_entrada": 15
+    },
+    {
+      "id": "IN2",
+      "posicao": "C7",
+      "perfil": "recolhedor",
+      "velocidade": 1,
+      "tempo_entrada": 20
+    }
+  ],
+  "eventos": [],
+  "parametros": {
+    "passo_tempo": 1,
+    "duracao_maxima": 60,
+    "seed": 1
+  }
+}

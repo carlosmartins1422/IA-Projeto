@@ -14,17 +14,18 @@ PLANO ATUAL DE DESENVOLVIMENTO
     [X] 03.3.5. Disponibilizar a estratégia na interface e em --comparar.
 [X] 04. Implementar DFS, custo uniforme e procura gulosa.
 [ ] 05. Implementar a patrulha dos drones e comparar com a atuação sem patrulha.
-    [X] 05.1. Configurar os perfis sentinela, guarda e explorador no JSON.
+    [X] 05.1. Configurar os perfis sentinela, guarda, perimetral e explorador no JSON.
     [X] 05.2. Registar o último instante de observação de cada nó.
     [X] 05.3. Implementar o comportamento do sentinela.
     [X] 05.4. Implementar a patrulha do guarda em torno do bem atribuído.
-    [ ] 05.5. Implementar a patrulha do explorador.
-    [ ] 05.6. Coordenar as patrulhas dos drones.
+    [X] 05.4.1. Implementar o perfil perimetral com circuito em torno do bem.
+    [X] 05.5. Implementar a patrulha do explorador.
+    [X] 05.6. Coordenar as patrulhas dos drones.
     [ ] 05.7. Integrar a patrulha com a perseguição, a interceção e a recarga.
     [ ] 05.8. Mostrar os perfis e destinos de patrulha na interface.
     [ ] 05.9. Apresentar um mapa de calor da cobertura.
-    [ ] 05.10. Criar um cenário de demonstração dos três perfis.
-    [ ] 05.11. Criar imagens distintas para os drones sentinela, guarda e explorador.
+    [ ] 05.10. Criar um cenário de demonstração dos quatro perfis.
+    [ ] 05.11. Criar imagens distintas para os drones sentinela, guarda, perimetral e explorador.
 [ ] 06. Criar um editor de cenários com validação, gravação e carregamento de JSON.
 [ ] 07. Implementar Weighted A*.
 [ ] 08. Rever os cenários existentes. Prolongar 01, preservar 02, descrever 03, reformular 04, manter 05, corrigir as vagas de 06, distinguir os perfis em 07, rever 08 e manter 09.

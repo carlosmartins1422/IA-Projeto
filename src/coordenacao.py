@@ -49,10 +49,10 @@ class PerseguicaoDireta:
         self.nos_explorados = 0
         self.tempo_pesquisa = 0.0
 
-    def procurar_percurso(self, ambiente, origem, destino, velocidade):
+    def procurar_percurso(self, ambiente, origem, destino, velocidade, algoritmo=None):
         inicio = time.perf_counter()
         r = procurar(ambiente.mapa_voo(), origem, destino, velocidade,
-                        self.algoritmo, self.heuristica)
+                        algoritmo or self.algoritmo, self.heuristica)
         self.tempo_pesquisa += time.perf_counter() - inicio
         self.n_pesquisas += 1
         self.nos_explorados += r["nos_explorados"]

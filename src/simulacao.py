@@ -11,6 +11,7 @@ import re
 
 from ambiente import Ambiente
 from agentes import Drone, Intruso
+from patrulha import ReservasPatrulha, circuito_perimetral, destino_explorador, ordem_patrulha
 from procura import custo_aresta, a_estrela, rota_recarga
 from coordenacao import CoordenacaoCooperativa, PerseguicaoDireta, posicao_observada, saltos_ate
 
@@ -259,7 +260,7 @@ class Simulacao:
         self.intrusos = {i.id: i for i in sorted(intrusos, key=lambda i: i.id)}
 
         for drone in self.drones.values():
-            if drone.perfil == "guarda" and drone.bem_atribuido not in ambiente.bens:
+            if drone.bem_atribuido is not None and drone.bem_atribuido not in ambiente.bens:
                 raise ValueError(f"{drone.id}: o bem {drone.bem_atribuido} não existe no cenário.")
 
         repetidos = set(self.drones) & set(self.intrusos)
@@ -698,13 +699,90 @@ class Simulacao:
         centro = bens[drone.bem_atribuido]["local"]
         return set(saltos_ate(voo, centro, drone.raio_patrulha))
 
-    def _planear_guarda(self, drone):
+    def _planear_perimetral(self, drone, voo, zona, reservas):
+        """Seguir o circuito ou regressar ao ponto de entrada mais próximo."""
+        centro = self.ambiente.bens[drone.bem_atribuido]["local"]
+        fechadas = frozenset(k for k, aberta in voo.portas.items() if not aberta)
+        configuracao = (centro, drone.raio_patrulha, fechadas)
+        if drone.configuracao_circuito != configuracao:
+            drone.configuracao_circuito = configuracao
+            drone.circuito = circuito_perimetral(voo, centro, zona)
+            drone.destino_patrulha = None
+            if not drone.circuito:
+                self.registo.append((self.tempo, f"{drone.id} sem circuito, patrulha por cobertura"))
+
+        ciclo = drone.circuito
+        if not ciclo:
+            return False
+        if drone.posicao in ciclo:
+            indice = ciclo.index(drone.posicao)
+            # Manter a volta completa para a opção Rotas da interface.
+            caminho = ciclo[indice:] + ciclo[:indice + 1]
+            destino = caminho[1]
+            if destino in reservas.destinos:
+                # Espaçar duas rondas sem inverter o sentido do circuito.
+                drone.destino_patrulha = None
+                drone.tarefa = f"vigia {drone.posicao}"
+                self.percursos[drone.id] = []
+                return True
+        else:
+            # Ao retomar a ronda, minimizar o tempo de chegada. Evitar o centro
+            # sempre que exista outro acesso ao circuito.
+            mapa = voo if drone.posicao == centro else voo.restringir_zona(set(voo.grafo) - {centro})
+            entradas = set(ciclo) - reservas.destinos or set(ciclo)
+            rota = self.estrategia.procurar_percurso(mapa, drone.posicao, entradas,
+                                                    drone.velocidade, algoritmo="ucs")
+            if not rota["sucesso"] and mapa is not voo:
+                rota = self.estrategia.procurar_percurso(voo, drone.posicao, entradas,
+                                                        drone.velocidade, algoritmo="ucs")
+            if not rota["sucesso"]:
+                return False
+            caminho = rota["caminho"]
+            destino = caminho[-1]
+
+        drone.destino_patrulha = destino
+        drone.tarefa = f"ronda {drone.bem_atribuido} → {destino}"
+        self.atribuir_percurso(drone.id, caminho)
+        return True
+
+    def _planear_explorador(self, drone, reservas):
+        percurso = self.percursos.get(drone.id, [])
+        if (percurso and percurso[-1] == drone.destino_patrulha
+                and not reservas.redundante(self.ambiente, drone, percurso[-1])):
+            voo = self.ambiente.mapa_voo()
+            if all(v in voo.vizinhos(u) for u, v in zip([drone.posicao] + percurso, percurso)):
+                return
+
+        self.percursos[drone.id] = []
+        destino = destino_explorador(self.ambiente, drone, self.ultima_observacao, self.tempo, reservas)
+        drone.destino_patrulha = destino
+        if destino is None:
+            drone.tarefa = f"vigia {drone.posicao}"
+            return
+
+        rota = self.estrategia.procurar_percurso(
+            self.ambiente, drone.posicao, destino, drone.velocidade)
+        drone.tarefa = f"explora → {destino}"
+        self.atribuir_percurso(drone.id, rota["caminho"])
+
+    def _planear_guarda(self, drone, reservas=None):
+        reservas = reservas or ReservasPatrulha()
         voo = self.ambiente.mapa_voo()
         zona = self._zona_guarda(drone, voo)
+        if drone.perfil == "perimetral":
+            if drone.bem_atribuido is None:
+                drone.circuito = []
+                drone.configuracao_circuito = None
+            elif self._planear_perimetral(drone, voo, zona, reservas):
+                return
+        if drone.bem_atribuido is None and zona:
+            self._planear_explorador(drone, reservas)
+            return
         dentro = drone.posicao in zona
         percurso = self.percursos.get(drone.id, [])
         # Conservar o destino até à chegada, salvo alteração da zona ou da rota.
         if (percurso and percurso[-1] == drone.destino_patrulha
+                and percurso[-1] not in reservas.destinos
                 and percurso[-1] in zona and (not dentro or zona.issuperset(percurso))
                 and percurso[0] in voo.vizinhos(drone.posicao)):
             return
@@ -714,20 +792,22 @@ class Simulacao:
         if not zona:
             drone.tarefa = "aguarda bem acessível"
             return
-        if dentro and len(zona) == 1:
+        opcoes = zona - reservas.destinos - {drone.posicao}
+        if dentro and not opcoes:
             drone.tarefa = f"vigia {drone.bem_atribuido or drone.posicao}"
             return
 
         if dentro:
             def prioridade(no):
                 visto = self.ultima_observacao[no]
-                return (visto if visto is not None else -1, drone.ultima_visita.get(no, -1), no)
+                return (no in reservas.cobertos, visto if visto is not None else -1,
+                        drone.ultima_visita.get(no, -1), no)
 
-            objetivo = min(zona - {drone.posicao}, key=prioridade)
+            objetivo = min(opcoes, key=prioridade)
             mapa = voo.restringir_zona(zona)
         else:
             # Ao regressar de outra tarefa, basta alcançar a primeira entrada na zona.
-            objetivo = zona
+            objetivo = opcoes or zona
             mapa = voo
 
         rota = self.estrategia.procurar_percurso(mapa, drone.posicao, objetivo, drone.velocidade)
@@ -735,8 +815,7 @@ class Simulacao:
             drone.tarefa = f"sem rota para {drone.bem_atribuido}"
             return
         drone.destino_patrulha = rota["caminho"][-1]
-        acao = f"guarda {drone.bem_atribuido}" if drone.bem_atribuido else "explora"
-        drone.tarefa = f"{acao} → {drone.destino_patrulha}"
+        drone.tarefa = f"guarda {drone.bem_atribuido} → {drone.destino_patrulha}"
         self.atribuir_percurso(drone.id, rota["caminho"])
 
     def _atualizar_perseguicao(self):
@@ -782,9 +861,25 @@ class Simulacao:
         # Redistribuir os alvos de imediato, retirando um drone a cada repetição.
         em_transito = [d.id for d in self.drones.values()
                        if d.id in self.movimentos and d.estado == "disponivel"]
+        cooperar = isinstance(self.estrategia, CoordenacaoCooperativa)
         while drones_parados:
             planos = self.estrategia.decidir_todos(self.ambiente, drones_parados, em_transito)
-            for drone in drones_parados:
+            # Refazer as reservas quando uma recarga obriga a redistribuir tarefas.
+            reservas = ReservasPatrulha()
+            if cooperar:
+                for ident in em_transito:
+                    outro = self.drones[ident]
+                    if outro.alvo is None:
+                        percurso = self.percursos[ident]
+                        destino = outro.destino_patrulha or percurso[-1]
+                        # Se uma porta cortar a rota, só contar com a chegada à aresta em curso.
+                        if any(not self.ambiente.portas.get(frozenset((u, v)), True)
+                               for u, v in zip(percurso, percurso[1:])):
+                            destino = percurso[0]
+                        reservas.reservar(self.ambiente, outro, destino)
+
+            ordem = sorted(drones_parados, key=ordem_patrulha) if cooperar else drones_parados
+            for drone in ordem:
                 plano = planos.get(drone.id)
                 if plano is not None:
                     tipo = plano.get("tipo", "perseguir")
@@ -797,16 +892,19 @@ class Simulacao:
                     self.bloqueados.discard(drone.id)
                     if drone.perfil == "sentinela":
                         self._planear_sentinela(drone)
-                    elif drone.perfil == "guarda":
-                        self._planear_guarda(drone)
-                    else:
-                        drone.tarefa = None
-                        self.percursos[drone.id] = []
+                    elif drone.perfil in ("guarda", "perimetral"):
+                        self._planear_guarda(drone, reservas)
+                    elif drone.perfil == "explorador":
+                        self._planear_explorador(drone, reservas)
 
                 if self._precisa_recarga(drone):
                     self._regressar(drone)
                     drones_parados = [d for d in drones_parados if d is not drone]
                     break
+                if cooperar and plano is None:
+                    percurso = self.percursos.get(drone.id)
+                    destino = drone.destino_patrulha or (percurso[-1] if percurso else drone.posicao)
+                    reservas.reservar(self.ambiente, drone, destino)
             else:
                 break
 

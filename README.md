@@ -62,9 +62,10 @@ do drone e acrescenta os campos deste fragmento ao mesmo objeto.
 - `sentinela` é o perfil por omissão. O drone guarda a sua posição inicial.
 - `guarda` exige o identificador de um bem existente. O raio é um número inteiro
   de arestas a partir do bem, por omissão 2. Zero corresponde ao próprio nó.
+- `perimetral` usa os mesmos campos do guarda e procura uma volta em torno do bem.
 - `explorador` precisa apenas do campo `perfil`.
 
-O raio da patrulha é independente de `alcance_deteccao`. O perfil explorador ainda aguarda implementação.
+O raio da patrulha é independente de `alcance_deteccao`.
 
 Enquanto a missão decorre, o sentinela sem tarefa regressa à posição inicial
 com o algoritmo selecionado. Se uma porta impedir a passagem, procura um desvio
@@ -88,7 +89,67 @@ equipa viu há mais tempo. Em empate, privilegia a visita pessoal mais antiga.
 Mantém o destino até chegar, salvo bloqueio, mudança de bem ou tarefa prioritária.
 Se o bem for roubado, escolhe outro pelo menor número de ligações acessíveis.
 Se ainda houver bens mas nenhum estiver acessível, aguarda uma rota. Sem bens,
-aplica a mesma regra de cobertura a todo o mapa acessível.
+passa a usar o comportamento do explorador.
+
+### Patrulha do perimetral
+
+```bash
+python3 src/main.py --gui cenarios/11_perimetral.json cooperativa astar referencia
+```
+
+Ativa **Rotas**. O DR1 dá a primeira volta a B2 em oito passos. A porta A3–B3
+fecha em T10 e obriga a passar por A4 e B4. Reabre em T16. Em T24, após
+capturar o IN1, o DR1 recebe o BEM2 e muda a ronda para a zona de B4.
+
+O perfil `perimetral` usa `bem_atribuido` e `raio_patrulha`. O raio limita
+a zona. Dentro dela, o drone escolhe o circuito com menos ligações que rodeia
+o bem e percorre-o no sentido horário. O cálculo usa as coordenadas do cenário
+ou as posições na grelha. Sem posições conhecidas ou sem circuito válido,
+o drone patrulha como guarda. Para regressar à ronda usa custo uniforme,
+evitando o centro sempre que houver outro acesso.
+
+### Patrulha do explorador
+
+```bash
+python3 src/main.py --gui cenarios/12_explorador.json cooperativa astar referencia
+```
+
+Ativa **Alcance** e **Rotas**. O DR1 observa os nove nós da primeira ala até T3.
+Em T8 abre a porta B3–B4. O drone termina a rota atual antes de escolher um ponto
+na nova ala. Em T13 todos os 15 nós já foram observados pelo menos uma vez.
+
+O explorador só considera destinos acessíveis em voo. Dá prioridade a pontos
+de onde se vejam nós nunca observados e depois aos que permitem observar o nó
+há mais tempo sem vigilância. Em empate, soma os tempos sem observação dos nós
+visíveis, com peso duplo para nós com bens disponíveis, e divide por um mais
+o tempo mínimo de voo. Um nó nunca visto conta como o tempo atual mais um.
+
+Dijkstra estima os tempos de voo. O algoritmo escolhido na interface calcula
+o percurso efetivo. A estimativa de cobertura não entra no contador de procuras
+de percursos. Uma porta que bloqueie a rota, uma missão ou uma recarga podem
+interromper a patrulha. Se toda a área acessível estiver sob observação, o drone
+fica a vigiar a posição atual.
+
+### Coordenação das patrulhas
+
+```bash
+python3 src/main.py --gui cenarios/13_patrulha_cooperativa.json direta astar referencia
+python3 src/main.py --gui cenarios/13_patrulha_cooperativa.json cooperativa astar referencia
+```
+
+Os dois Exploradores começam juntos em B4. Ativa **Alcance** e **Rotas**.
+Sem semente, na estratégia direta ambos seguem para B3. Na cooperativa,
+o DR1 segue para B3 e o DR2 para B5. O primeiro intruso só entra em T15.
+
+As duas estratégias cooperativas consideram os drones em trânsito e depois
+os postos dos Sentinelas, os circuitos dos Perimetrais, as zonas dos Guardas
+e a exploração livre. Os Exploradores descontam os nós que os colegas esperam
+observar. Os Guardas preferem destinos distintos dentro da zona atribuída.
+Dois Perimetrais que tentem iniciar a mesma ronda juntos desfasam a partida.
+
+Os destinos são recalculados quando as tarefas mudam. A cobertura prevista
+não atualiza o instante de observação. Os percursos podem cruzar-se e os
+alcances podem sobrepor-se quando isso ajuda a vigiar outros nós.
 
 ### Barreiras temporárias
 

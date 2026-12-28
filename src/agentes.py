@@ -1,6 +1,6 @@
 """Estado e configuração dos drones e intrusos."""
 
-PERFIS_DRONES = ("sentinela", "guarda", "explorador")
+PERFIS_DRONES = ("sentinela", "guarda", "perimetral", "explorador")
 
 
 class Drone:
@@ -16,11 +16,11 @@ class Drone:
     ):
         if perfil not in PERFIS_DRONES:
             raise ValueError(f"{id}: perfil de drone desconhecido ({perfil}).")
-        if perfil == "guarda":
+        if perfil in ("guarda", "perimetral"):
             if not isinstance(bem_atribuido, str) or not bem_atribuido.strip():
-                raise ValueError(f"{id}: o guarda precisa de um bem_atribuido.")
+                raise ValueError(f"{id}: o perfil {perfil} precisa de um bem_atribuido.")
         elif bem_atribuido is not None:
-            raise ValueError(f"{id}: só o guarda pode ter um bem_atribuido.")
+            raise ValueError(f"{id}: só o guarda ou o perimetral pode ter um bem_atribuido.")
         if type(raio_patrulha) is not int or raio_patrulha < 0:
             raise ValueError(f"{id}: raio_patrulha deve ser um inteiro não negativo.")
 
@@ -30,6 +30,8 @@ class Drone:
         self.bem_atribuido = bem_atribuido
         self.raio_patrulha = raio_patrulha
         self.destino_patrulha = None
+        self.circuito = []
+        self.configuracao_circuito = None
         self.ultima_visita = {}  # Desempate entre nós observados no mesmo instante.
 
         self.id = id
