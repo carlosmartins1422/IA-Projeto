@@ -29,6 +29,38 @@ def intruso(id, pos):
     return Intruso(id, pos, 1, "recolhedor")
 
 
+class TestSobrevoo(unittest.TestCase):
+    def test_perseguicao_usa_mapa_de_voo_sem_mudar_a_detecao(self):
+        a = linha()
+        a.adicionar_barreira("C", "D", True)
+        a.adicionar_saida("E")
+        for alg, h in [("bfs", "referencia"), ("astar", "referencia"),
+                       ("astar", "obstaculos"), ("astar", "risco")]:
+            with self.subTest(algoritmo=alg, heuristica=h):
+                estrategia = PerseguicaoDireta(alg, h)
+                estrategia.conhecimento["IN1"] = "D"
+                plano = estrategia.decidir(a, drone("DR1", "C"))
+                self.assertEqual(plano["caminho"], ["C", "D"])
+                self.assertEqual(plano["custo"], 1)
+        self.assertNotIn("D", saltos_ate(a, "C", 2))
+        self.assertFalse(a.existe_rota_saida("C"))
+        a.alterar_porta("C", "D", False)
+        self.assertIsNone(estrategia.decidir(a, drone("DR1", "C")))
+
+    def test_intercetor_sobrevoa_mas_previsao_respeita_barreira(self):
+        a = linha()
+        a.adicionar_saida("A")
+        a.adicionar_saida("E")
+        a.adicionar_barreira("C", "D", True)
+        estrategia = CoordenacaoCooperativa()
+        estrategia.conhecimento["IN1"] = "C"
+        estrategia.velocidades_detetadas["IN1"] = 1
+        # A saída E parece mais perto pelo ar, mas o intruso só alcança A.
+        a.adicionar_ligacao("A", "B", 2)
+        planos = estrategia.atribuir_intercetores(a, {"DR1": drone("DR1", "D", velocidade=3)})
+        self.assertEqual(planos["DR1"]["caminho"], ["D", "C", "B", "A"])
+
+
 class TestSaltos(unittest.TestCase):
     def test_limite_de_saltos(self):
         self.assertEqual(saltos_ate(linha(), "A", 2), {"A": 0, "B": 1, "C": 2})
@@ -168,6 +200,60 @@ class TestDecisao(unittest.TestCase):
         p.conhecimento = {"IN1": "C", "IN2": "A"}
         planos = p.decidir_todos(linha(), [drone("DR1", "B"), drone("DR2", "B")])
         self.assertEqual(planos["DR1"]["alvo"], planos["DR2"]["alvo"])
+
+
+class TestBeneficioBarreiras(unittest.TestCase):
+    def setUp(self):
+        self.a = linha()
+        self.a.adicionar_saida("E")
+        self.a.adicionar_barreira("B", "C")
+        self.a.adicionar_barreira("C", "D")
+        self.a.adicionar_ligacao("A", "S", 7)
+        self.a.adicionar_saida("S")
+        self.c = CoordenacaoCooperativa()
+        self.c.velocidades_detetadas["IN1"] = 1
+
+    def avaliar(self, duracao=5, movimentos=None):
+        return self.c.avaliar_barreiras(self.a, {"IN1": "A"}, duracao, movimentos)
+
+    def test_compara_cada_fecho_sem_alterar_mapa(self):
+        antes = self.a.barreiras.copy()
+        resultados = self.avaliar()
+        self.assertEqual([r["chegada_barreira"] for r in resultados], [1, 2])
+        self.assertEqual([r["beneficio"] for r in resultados], [3, 3])
+        self.assertEqual(resultados[0]["tempo_sem_barreira"], 4)
+        self.assertEqual(resultados[0]["tempo_com_barreira"], 7)
+        self.assertEqual(resultados[0]["saida"], "S")
+        self.assertEqual(self.a.barreiras, antes)
+        self.assertFalse(self.a.barreiras_temporarias)
+
+    def test_esperar_pode_ser_mais_rapido(self):
+        r = self.avaliar(3)
+        self.assertEqual([b["beneficio"] for b in r], [2, 1])
+        self.assertEqual(r[1]["resposta"], "esperar")
+        self.assertEqual(r[1]["saida"], "E")
+
+    def test_travessia_em_curso_e_expiracao_ao_chegar(self):
+        r = self.avaliar(5, {"IN1": {"tempo_restante": 3, "destino": "A"}})
+        self.assertEqual(len(r), 1)
+        self.assertEqual(r[0]["tempo_sem_barreira"], 7)
+        self.assertEqual(r[0]["chegada_barreira"], 4)
+        self.assertEqual(r[0]["beneficio"], 1)
+
+    def test_sem_alternativa_de_evacuacao(self):
+        self.a.saidas.remove("S")
+        self.assertEqual(self.avaliar(), [])
+
+    def test_velocidade_e_desvio_com_custo_igual(self):
+        self.c.velocidades_detetadas["IN1"] = 2
+        # A-S custa ceil(7/2) = 4, tanto como as quatro arestas de custo 1.
+        self.assertEqual([r["beneficio"] for r in self.avaliar()], [0, 0])
+
+    def test_sem_observacao_ou_sem_rota(self):
+        self.c.conhecimento["IN1"] = "A"
+        self.assertEqual(self.c.avaliar_barreiras(self.a, {}, 5), [])
+        self.a.saidas.clear()
+        self.assertEqual(self.avaliar(), [])
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
    -> [ordem atual no ponto 8]
    Quem chega no passo t começa logo a aresta seguinte em t (sem passo "perdido").
 
-4) Aresta bloqueada (porta fechada/barreira ativa) no momento de partir:
+4) Aresta bloqueada no momento de partir (ver ponto 23):
    o agente espera no nó e tenta de novo em cada passo; o bloqueio fica registado
    uma só vez. O REPLANEAMENTO (ponto seguinte da Fase 3) vai usar este sinal.
 
@@ -102,3 +102,23 @@ Temos 2 tipos de perfis nos intrusos:
 21) O sorteio exclui as saídas e, na H2, cada semente mantém as mesmas posições e tempos de entrada com 1 a 4 drones.
 
 22) Se uma estação falhar, o drone conserva a carga, cancela a reserva e procura outro posto no próximo nó, aguardando se nenhum for acessível.
+
+23) Os drones sobrevoam barreiras ativas sem custo adicional. Portas fechadas bloqueiam todos e a deteção continua bloqueada por ambos os obstáculos.
+
+24) Cada drone pode ativar uma barreira ao alcance para um alvo detetado, sem cortar a evacuação. Gasta 5 de bateria, mantém o bloqueio até 5 passos e espera 10 passos entre ativações.
+
+25) As barreiras começam livres e só os drones as controlam. Os eventos do edifício afetam apenas portas e estações de recarga.
+
+26) A cooperativa com barreiras executa no máximo uma ativação por passo para um intruso observado, com atraso previsto de pelo menos 2 passos e sem interceção já prevista a tempo na saída. Privilegia o maior atraso e depois a maior margem de bateria.
+
+27) A cada passo, se o alvo estiver visível e a barreira já não atrasar a fuga, o drone liberta-a. Sem nova observação, mantém o prazo original.
+
+28) A escolha entre BFS, DFS, custo uniforme, gulosa e A* aplica-se à perseguição e interceção pelos drones. Só a gulosa e o A* usam heurísticas.
+
+29) O perfil define a patrulha e a estratégia define a reação aos intrusos. Por omissão, o drone é sentinela. O guarda tem um bem atribuído e um raio por defeito de 2 arestas.
+
+30) Cada nó guarda o último instante em que esteve ao alcance de um drone disponível num nó. A equipa partilha este registo e None indica que o nó nunca foi observado.
+
+31) Enquanto a missão decorrer, o sentinela sem tarefa regressa à posição inicial e vigia esse nó. A recarga, a perseguição e a interceção têm prioridade.
+
+32) O guarda patrulha o raio do bem, preferindo nós há mais tempo sem observação e, em empate, sem visita. Após um roubo, protege o bem acessível mais próximo em ligações. Sem bens, explora o mapa acessível.

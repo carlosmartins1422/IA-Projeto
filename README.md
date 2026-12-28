@@ -1,4 +1,145 @@
-# Trabalho de IA 2026/27 — Estrutura mínima
+# OmniGuard — Inteligência Artificial 2026/27
+
+## Interface gráfica
+
+Na raiz do projeto, usa Python 3 com Tkinter e um ambiente gráfico.
+
+```bash
+python3 src/main.py --gui
+python3 src/main.py --gui cenarios/03_cooperacao.json cooperativa bfs
+python3 src/main.py --gui cenarios/02_dinamico.json direta astar risco --semente 4
+```
+
+A janela abre em pausa no cenário 02, com estratégia cooperativa, A* de referência
+e estilo Futurista 2D. Para comparar com o terminal, indica a mesma estratégia nos
+dois comandos. O terminal usa a estratégia direta por predefinição.
+As opções `--comparar` e `--silencioso` são exclusivas do terminal.
+
+- Escolhe a configuração e carrega em **Aplicar**. A semente é opcional.
+- **Espaço** inicia ou pausa. **Enter** ou **→** avança. **←** recua. **F11** alterna o ecrã inteiro.
+- Usa a roda para ampliar, arrasta para mover o mapa e clica com o botão direito para repor a vista.
+- Seleciona um agente para ver a sua rota e ativa **Alcance** ou **Perigo** para explorar a perceção.
+- Passa o rato sobre uma barreira ativa para consultar o drone responsável e o prazo.
+- Em **Procuras**, seleciona uma pesquisa para ver a ordem de expansão dos nós a lilás.
+  **Eventos** mostra o registo. **Resultados** apresenta as métricas da missão.
+- Os gráficos foram gerados com recurso a IA. Os agentes orientam-se em oito direções.
+
+Se a janela não abrir, verifica o suporte a Tk com `python3 -m tkinter`.
+O modo de terminal e as experiências funcionam sem Tkinter.
+
+### Mapas fora da grelha
+
+O campo opcional `mapa.coordenadas` define a posição de cada nó na janela.
+Por exemplo, num mapa com três salas, podes usar
+
+```json
+"coordenadas": {
+  "Entrada": [0, 1],
+  "Hall": [1, 0],
+  "Saida": [2, 1]
+}
+```
+
+O eixo x cresce para a direita e o eixo y para baixo. Indica um par de números
+distinto para cada nó. As coordenadas têm prioridade sobre nomes como A1 ou B2.
+Sem este campo, a janela usa a grelha ou distribui as salas por linhas.
+Só as arestas definem as ligações e os custos. O cenário 01 mostra um exemplo completo.
+
+### Perfis dos drones
+
+Acrescenta os campos pretendidos a cada drone da lista `drones` no JSON.
+Por exemplo, para configurar um guarda no cenário 02, mantém os dados atuais
+do drone e acrescenta os campos deste fragmento ao mesmo objeto.
+
+```json
+{
+  "perfil": "guarda",
+  "bem_atribuido": "BEM1",
+  "raio_patrulha": 2
+}
+```
+
+- `sentinela` é o perfil por omissão. O drone guarda a sua posição inicial.
+- `guarda` exige o identificador de um bem existente. O raio é um número inteiro
+  de arestas a partir do bem, por omissão 2. Zero corresponde ao próprio nó.
+- `explorador` precisa apenas do campo `perfil`.
+
+O raio da patrulha é independente de `alcance_deteccao`. O perfil explorador ainda aguarda implementação.
+
+Enquanto a missão decorre, o sentinela sem tarefa regressa à posição inicial
+com o algoritmo selecionado. Se uma porta impedir a passagem, procura um desvio
+ou aguarda até existir uma rota. A recarga e as novas tarefas de perseguição
+ou interceção têm prioridade a partir do próximo nó. A missão termina quando
+todos os intrusos forem resolvidos ou se esgotar o tempo, sem esperar pelos regressos.
+
+### Patrulha do guarda
+
+```bash
+python3 src/main.py --gui cenarios/10_guarda.json cooperativa astar referencia
+```
+
+O DR1 começa em B2 e patrulha até uma ligação do BEM1. Com estas opções
+e sem semente, o IN1 rouba o BEM1 em T11. O DR1 captura-o em T12 e passa
+a vigiar o BEM2 em B4. A mudança aparece no registo de eventos.
+
+O raio conta ligações de voo. Uma porta fechada limita a zona e uma barreira
+pode ser sobrevoada. O guarda prefere nós nunca observados e depois os que a
+equipa viu há mais tempo. Em empate, privilegia a visita pessoal mais antiga.
+Mantém o destino até chegar, salvo bloqueio, mudança de bem ou tarefa prioritária.
+Se o bem for roubado, escolhe outro pelo menor número de ligações acessíveis.
+Se ainda houver bens mas nenhum estiver acessível, aguarda uma rota. Sem bens,
+aplica a mesma regra de cobertura a todo o mapa acessível.
+
+### Barreiras temporárias
+
+O drone precisa de ter pelo menos uma extremidade da barreira ao alcance.
+Cada drone controla uma barreira de cada vez. Em `parametros` do cenário,
+`consumo_barreira` define o gasto de bateria (5), `duracao_barreira` o prazo
+em passos (5) e `intervalo_barreira` o mínimo entre duas ativações do mesmo
+drone (10). Uma tentativa recusada não tem custo.
+
+O bloqueio impede novas travessias de intrusos. Termina quando o prazo expira,
+o alvo é capturado ou foge, o drone o liberta ou é preciso preservar uma rota
+de evacuação. As barreiras começam livres e são controladas exclusivamente
+pelos drones. Os cenários definem a sua localização e podem agendar eventos
+de portas e de recarga. As estratégias direta e cooperativa mantêm as barreiras livres.
+
+### Cooperativa com barreiras no cenário 08
+
+```bash
+python3 src/main.py --gui cenarios/08_barreiras.json barreiras astar referencia
+python3 src/main.py cenarios/08_barreiras.json --comparar
+```
+
+Seleciona **Coop. + barreiras** na janela para executar a melhor proposta antes
+das partidas de cada passo. A estratégia funciona mesmo sem `prever_barreiras`.
+Com A* de referência e sem semente, o DR2 ativa B3–B4 em T1. O mapa seguinte
+mostra o bloqueio. Em T4, o IN1 já segue para C3 e o DR2 liberta B3–B4
+antes do prazo de T6. A reabertura aparece no mapa de T5.
+O DR1 ativa B4–B5 em T9 e o DR2
+captura o IN1 em T11. A captura liberta a segunda barreira.
+
+Antes de planear os movimentos, a equipa verifica se abrir cada barreira
+anteciparia a fuga do alvo observado. Basta um passo de atraso para manter
+o bloqueio. Sem uma observação atual, mantém-se o prazo original. A abertura
+antecipada conserva o custo pago e o intervalo entre ativações.
+
+### Previsão sem ativação no cenário 08
+
+```bash
+python3 src/main.py --gui cenarios/08_barreiras.json cooperativa astar referencia
+```
+
+Avança duas vezes com Enter. O mapa em T2 mostra a proposta calculada no início
+do passo, em T1. O círculo dourado identifica B3–B4. O DR1 persegue o IN1 e o
+DR2 pode atrasar a fuga em 4 passos. A proposta aparece também em **Eventos**.
+O IN1 consegue fugir porque esta previsão mantém as barreiras abertas.
+
+O parâmetro `prever_barreiras` ativa esta demonstração na estratégia cooperativa.
+A cada passo é apresentada, no máximo, uma proposta para os intrusos observados.
+Exige pelo menos dois passos de atraso e exclui saídas já cobertas a tempo
+por um intercetor. Entre as opções ao alcance, ganha o maior atraso e depois
+a maior margem de bateria após ativação, próxima ação, regresso e reserva de segurança.
 
 ## Demonstração de avarias nas estações de recarga
 
@@ -35,9 +176,35 @@ Mostra o mapa animado no terminal, passo a passo (`Enter` para avançar), seguid
 registo e dos resultados da missão. Útil para demonstrar o sistema e perceber o que
 acontece em cada instante.
 
-Os argumentos são: `cenário`, `modo` (`direta` ou `cooperativa`), `algoritmo`
-(`bfs` ou `astar`) e `heurística` (`referencia`, `obstaculos` ou `risco`).
+Os argumentos são: `cenário`, `modo` (`direta`, `cooperativa` ou `barreiras`), `algoritmo`
+(`bfs`, `dfs`, `ucs`, `gulosa` ou `astar`) e `heurística` (`referencia`, `obstaculos` ou `risco`).
 Sem argumentos corre `cenarios/02_dinamico.json direta astar referencia`.
+
+### Algoritmos de procura dos drones
+
+| Comando | Escolha do próximo nó | Heurística |
+|---|---|---|
+| `bfs` | Menor número de arestas desde a origem | Não |
+| `dfs` | Aprofunda um ramo antes de voltar atrás | Não |
+| `ucs` | Menor custo acumulado em passos | Não |
+| `gulosa` | Menor estimativa até ao objetivo | Sim |
+| `astar` | Menor soma de custo acumulado e estimativa | Sim |
+
+O algoritmo escolhido calcula os percursos dos drones para perseguir e intercetar.
+O custo de cada aresta é o comprimento dividido pela velocidade, arredondado
+para cima. O UCS minimiza o tempo do percurso. A DFS e a gulosa podem escolher
+percursos mais demorados. As previsões de fuga e os percursos dos intrusos
+continuam a usar A*. O regresso à recarga minimiza o consumo de energia.
+
+```bash
+python3 src/main.py --gui cenarios/08_barreiras.json barreiras dfs
+python3 src/main.py --gui cenarios/08_barreiras.json barreiras ucs
+python3 src/main.py --gui cenarios/08_barreiras.json barreiras gulosa referencia
+```
+
+Em **Procuras**, seleciona uma pesquisa para ver a ordem de expansão.
+O comando `--comparar` executa nove configurações por estratégia, uma por
+algoritmo sem heurística e três por algoritmo informado.
 
 Opções úteis:
 
@@ -81,20 +248,19 @@ no Excel/LibreOffice.
 python3 -m unittest discover -s testes -v
 ```
 
-Corre todos os testes automáticos (procura, simulação, coordenação e experiências).
+Corre os testes automáticos do motor e da apresentação sem abrir a janela.
 
 ---
 
 **Tema:** Perseguição, interceção e coordenação de drones em labirintos dinâmicos.
-**Objetivo desta pasta:** servir de ponto de partida, sem código implementado.
 **Enunciado:** «2026_2027_Enunciado_TP_IA_PT_ VFinal-1.pdf» (4 páginas).
 
-## O que vamos realmente construir
+## Funcionalidades
 
 1. Um **grafo** para o edifício, com portas/barreiras, bens, saídas e recargas.
 2. Um **simulador por passos temporais**, com drones e intrusos de velocidades/custos distintos,
    deteção, recolha de bens, captura, fuga e replaneamento quando o mapa muda.
-3. **BFS** (não informado) e **A-star (A*)** (informado), usados como referências comparáveis.
+3. **BFS, DFS e custo uniforme** como procuras não informadas e **gulosa** e **A\*** como procuras informadas.
 4. **Duas heurísticas desenvolvidas pelo grupo** para apoiar a procura e testar o seu impacto.
 5. Uma estratégia de **perseguição simples** e outra de **coordenação original** entre drones.
 6. **Dois perfis de intrusos** (por exemplo: prioriza bens vs. prioriza fuga).
@@ -102,22 +268,24 @@ Corre todos os testes automáticos (procura, simulação, coordenação e experi
 
 ## Estrutura
 
-- `src/` — oito módulos Python; por enquanto **só comentários** (nenhum algoritmo escrito).
-- `cenarios/` — três ficheiros JSON válidos, **esqueletos incompletos** com campos por preencher.
-- `testes/` — dois ficheiros Python apenas com instruções para futuros testes.
+- `src/main.py` escolhe entre terminal e janela. Ambos usam `src/configuracao.py` para criar a simulação.
+- `src/gui/` contém os controlos, o desenho do mapa, as imagens e o histórico de cada missão.
+- `assets/` contém as folhas PNG usadas pela janela. Mantém esta pasta junto de `src/`.
+- `cenarios/` inclui os cenários JSON e as variantes das experiências.
+- `testes/` contém os testes automáticos.
 - `relatorio/GUIA_RELATORIO.md` — tópicos obrigatórios do relatório/apresentação.
 - `PLANO_FASES.txt` — checklist por fases, em sequência, para uma pessoa desenvolver o projeto de ponta a ponta.
 
 ## Escolhas para manter o trabalho pequeno
 
 - Começar com **um mapa pequeno**, um intruso e um drone; adicionar complexidade depois.
-- Representar portas/barreiras como ligações que abrem/fecham, sem física 3D ou interface gráfica.
+- Representar portas/barreiras como ligações que abrem/fecham, sem física 3D.
 - Usar um ciclo de simulação simples, sem threads, servidor, base de dados ou interface web.
 - Gerar dados e gráficos apenas se forem úteis à comparação; não criar infraestrutura extra.
 - Escolher **uma** estratégia original e **duas** heurísticas próprias: não multiplicar variantes.
 - Fazer **três cenários representativos** e repetições com sementes controladas.
 
-## Decisões que temos de tomar antes de programar
+## Questões de modelação
 
 - O que é uma posição/estado e qual é a ordem das ações em cada passo temporal?
 - Como tratar velocidades diferentes, autonomia, recarga e custo operacional?
@@ -133,5 +301,3 @@ Corre todos os testes automáticos (procura, simulação, coordenação e experi
 meta-heurística ou implementação de todos os algoritmos estudados em IA.
 Esses conteúdos da cadeira podem ser úteis para ideias, mas não são necessários para
 cumprir o trabalho.
-
-**Nota:** esta estrutura é de planeamento, ainda não é um programa executável.

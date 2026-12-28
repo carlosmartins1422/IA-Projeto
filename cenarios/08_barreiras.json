@@ -1,0 +1,221 @@
+{
+  "_descricao": "Demonstração de escolha de barreira. O IN1 recolhe o bem em B2 e foge para B5. A estratégia cooperativa mostra a proposta sem a executar.",
+  "id": "barreiras",
+  "nivel": "medio",
+  "mapa": {
+    "nos": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5"
+    ],
+    "arestas": [
+      {
+        "origem": "A1",
+        "destino": "A2",
+        "comprimento": 2
+      },
+      {
+        "origem": "A2",
+        "destino": "A3",
+        "comprimento": 1
+      },
+      {
+        "origem": "A3",
+        "destino": "A4",
+        "comprimento": 3
+      },
+      {
+        "origem": "A4",
+        "destino": "A5",
+        "comprimento": 2
+      },
+      {
+        "origem": "B1",
+        "destino": "B2",
+        "comprimento": 1
+      },
+      {
+        "origem": "B2",
+        "destino": "B3",
+        "comprimento": 1
+      },
+      {
+        "origem": "B3",
+        "destino": "B4",
+        "comprimento": 1
+      },
+      {
+        "origem": "B4",
+        "destino": "B5",
+        "comprimento": 1
+      },
+      {
+        "origem": "C1",
+        "destino": "C2",
+        "comprimento": 2
+      },
+      {
+        "origem": "C2",
+        "destino": "C3",
+        "comprimento": 2
+      },
+      {
+        "origem": "C3",
+        "destino": "C4",
+        "comprimento": 1
+      },
+      {
+        "origem": "C4",
+        "destino": "C5",
+        "comprimento": 3
+      },
+      {
+        "origem": "A1",
+        "destino": "B1",
+        "comprimento": 3
+      },
+      {
+        "origem": "A2",
+        "destino": "B2",
+        "comprimento": 2
+      },
+      {
+        "origem": "A3",
+        "destino": "B3",
+        "comprimento": 4
+      },
+      {
+        "origem": "A4",
+        "destino": "B4",
+        "comprimento": 4
+      },
+      {
+        "origem": "A5",
+        "destino": "B5",
+        "comprimento": 4
+      },
+      {
+        "origem": "C1",
+        "destino": "B1",
+        "comprimento": 3
+      },
+      {
+        "origem": "C2",
+        "destino": "B2",
+        "comprimento": 3
+      },
+      {
+        "origem": "C3",
+        "destino": "B3",
+        "comprimento": 4
+      },
+      {
+        "origem": "C4",
+        "destino": "B4",
+        "comprimento": 3
+      },
+      {
+        "origem": "C5",
+        "destino": "B5",
+        "comprimento": 4
+      }
+    ]
+  },
+  "portas": [],
+  "barreiras": [
+    {
+      "origem": "B3",
+      "destino": "B4"
+    },
+    {
+      "origem": "B4",
+      "destino": "B5"
+    }
+  ],
+  "bens": [
+    {
+      "id": "BEM1",
+      "local": "B2",
+      "valor": 100
+    }
+  ],
+  "saidas": [
+    "B5"
+  ],
+  "recargas": [
+    {
+      "id": "EST1",
+      "local": "A1",
+      "disponivel": true
+    },
+    {
+      "id": "EST2",
+      "local": "C1",
+      "disponivel": true
+    }
+  ],
+  "drones": [
+    {
+      "id": "DR1",
+      "posicao": "A3",
+      "velocidade": 1,
+      "energia_atual": 65,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 2,
+      "tarefa": null
+    },
+    {
+      "id": "DR2",
+      "posicao": "C3",
+      "velocidade": 1,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 2,
+      "tarefa": null
+    }
+  ],
+  "intrusos": [
+    {
+      "id": "IN1",
+      "posicao": "B1",
+      "velocidade": 1,
+      "perfil": "recolhedor",
+      "bens_recolhidos": [],
+      "estado": "ativo",
+      "tempo_entrada": 0
+    }
+  ],
+  "eventos": [],
+  "parametros": {
+    "passo_tempo": 1,
+    "duracao_maxima": 60,
+    "seed": 1,
+    "prever_barreiras": true
+  }
+}

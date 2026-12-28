@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean, stdev
 
-from coordenacao import PerseguicaoDireta, CoordenacaoCooperativa
+from configuracao import ESTRATEGIAS, combinacoes_procura, nome_procura
+from coordenacao import CoordenacaoCooperativa
 from ambiente import Ambiente
 from procura import procurar
 from simulacao import Simulacao
@@ -28,8 +29,6 @@ NIVEL_CONFIANCA = 0.95           # IC das diferenças emparelhadas (mesma sement
 RAIZ = Path(__file__).resolve().parent.parent
 CENARIOS = RAIZ / "cenarios"
 DESTINO = RAIZ / "relatorio" / "resultados"
-
-ESTRATEGIAS = {"direta": PerseguicaoDireta, "cooperativa": CoordenacaoCooperativa}
 
 
 @dataclass(frozen=True)
@@ -234,7 +233,7 @@ def experiencia_h2():
 def _estados_do_mapa(dados):
     """Ambientes correspondentes ao estado inicial e após cada evento."""
     estados = []
-    eventos = dados.get("eventos", [])
+    eventos = [e for e in dados.get("eventos", []) if e["tipo"] != "barreira"]
     for prefixo in range(len(eventos) + 1):
         ambiente = Ambiente.carregar_json(CENARIOS / "02_dinamico.json")
         for evento in eventos[:prefixo]:
@@ -242,8 +241,6 @@ def _estados_do_mapa(dados):
                 ambiente.alterar_porta(evento["origem"], evento["destino"], evento["aberta"])
             elif evento["tipo"] == "recarga":
                 ambiente.estacoes[evento["estacao"]]["disponivel"] = evento["disponivel"]
-            else:
-                ambiente.alterar_barreira(evento["origem"], evento["destino"], evento["ativa"])
         estados.append((prefixo, ambiente))
     return estados
 
@@ -298,10 +295,9 @@ def experiencia_h3():
 
 
 def experiencia_comparacao():
-    """Comparações exploratórias: BFS vs. A* (e heurísticas) e perfis."""
+    """Comparações exploratórias: algoritmos de procura e perfis."""
     procura = []
-    for algoritmo, heuristica in (("bfs", "referencia"), ("astar", "referencia"),
-                                  ("astar", "obstaculos"), ("astar", "risco")):
+    for algoritmo, heuristica in combinacoes_procura():
         for semente in SEMENTES:
             r = correr_simulacao(CENARIOS / "02_dinamico.json", "cooperativa",
                                  algoritmo, heuristica, semente)
@@ -804,18 +800,17 @@ def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
 
     if comparacao_procura:
         linhas += [
-            "## Comparação exploratória — BFS vs. A* e heurísticas",
+            "## Comparação exploratória — algoritmos de procura",
             "",
             "Cenário `02_dinamico.json`, estratégia cooperativa, 30 sementes.",
             "",
         ]
         tabela = []
-        for algoritmo, heuristica in (("bfs", "referencia"), ("astar", "referencia"),
-                                      ("astar", "obstaculos"), ("astar", "risco")):
+        for algoritmo, heuristica in combinacoes_procura():
             registos = [l for l in comparacao_procura
                         if l["algoritmo"] == algoritmo
                         and l["heuristica"] == heuristica]
-            nome = "BFS" if algoritmo == "bfs" else f"A* {heuristica}"
+            nome = nome_procura(algoritmo, heuristica)
             tabela.append([
                 nome,
                 _formata(resumo([l["taxa_captura"] for l in registos])),
@@ -914,7 +909,7 @@ def main():
     r2 = experiencia_h2()
     print("A correr H3 (heurísticas)...")
     r3 = experiencia_h3()
-    print("A correr comparações exploratórias (BFS vs. A*, perfis)...")
+    print("A correr comparações exploratórias (algoritmos de procura, perfis)...")
     comparacao_procura, comparacao_perfis = experiencia_comparacao()
 
     destino = Path(args.destino)

@@ -43,6 +43,134 @@ def sim(drones=(), intrusos=(), duracao=100, ambiente=None, perseguicao= False):
     return Simulacao(ambiente or mapa(), list(drones), list(intrusos), duracao, perseguicao=perseguicao)
 
 
+class TestObservacao(unittest.TestCase):
+    def test_instante_zero_e_alcance_em_arestas(self):
+        s = sim([drone("DR1", "A")])
+        s.executar(max_passos=0)
+        self.assertEqual(s.ultima_observacao, {"A": 0, "B": 0, "C": 0, "D": None})
+
+    def test_travessia_preserva_historico_e_chegada_atualiza(self):
+        d = drone("DR1", "A")
+        d.alcance_deteccao = 1
+        s = sim([d])
+        s.atribuir_percurso("DR1", ["A", "B"])
+        s.passo()
+        s.passo()
+        self.assertEqual(s.ultima_observacao, {"A": 0, "B": 0, "C": None, "D": None})
+        s.passo()
+        self.assertEqual(s.ultima_observacao, {"A": 3, "B": 3, "C": 3, "D": None})
+
+    def test_porta_e_barreira_bloqueiam_visao(self):
+        a = mapa()
+        a.adicionar_barreira("C", "D", True)
+        d = drone("DR1", "A")
+        d.alcance_deteccao = 3
+        eventos = [dict(tempo=t, tipo="porta", origem="B", destino="C", aberta=aberta)
+                   for t, aberta in [(0, False), (1, True), (2, False)]]
+        s = Simulacao(a, [d], [], perseguicao=False, eventos=eventos)
+        s.executar(max_passos=0)
+        self.assertIsNone(s.ultima_observacao["C"])
+        s.passo()
+        s.passo()
+        self.assertEqual(s.ultima_observacao, {"A": 2, "B": 2, "C": 1, "D": None})
+
+    def test_equipa_partilha_observacoes_apenas_de_drones_disponiveis(self):
+        d1, d2 = drone("DR1", "A"), drone("DR2", "D")
+        s = sim([d1, d2])
+        s.executar(max_passos=0)
+        self.assertEqual(s.ultima_observacao, dict.fromkeys("ABCD", 0))
+        d1.estado = "sem_energia"
+        s.passo()
+        self.assertEqual(s.ultima_observacao, {"A": 0, "B": 1, "C": 1, "D": 1})
+        d2.estado = "a_carregar"
+        s._registar_observacoes()
+        self.assertEqual(s._drones_disponiveis_no_no(), [])
+
+
+class TestSentinela(unittest.TestCase):
+    def test_vigia_sem_voar_e_regressa_apos_captura(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B")
+        d = drone("DR1", "A")
+        i = intruso("IN1", "B")
+        i.tempo_entrada = 1
+        outro = intruso("IN2", "B")
+        outro.tempo_entrada = 10
+        s = Simulacao(a, [d], [i, outro])
+        s.passo()
+        self.assertFalse(d.foi_ativado)
+        self.assertEqual(d.tarefa, "vigia A")
+        s.passo()
+        self.assertEqual((i.estado, d.posicao), ("capturado", "B"))
+        s.passo()
+        self.assertEqual((d.posicao, d.tarefa), ("A", "vigia A"))
+        self.assertEqual(d.passos_movimento, 2)
+        self.assertIsNone(d.alvo)
+
+    def test_apos_recarga_volta_ao_posto(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B")
+        a.adicionar_estacao("R1", "B")
+        d = drone("DR1", "A")
+        d.energia_atual = 10
+        s = Simulacao(a, [d], [])
+        s.passo()
+        self.assertEqual((d.estado, d.posicao), ("a_carregar", "B"))
+        for _ in range(10):
+            s.passo()
+        self.assertEqual((d.energia_atual, d.estado), (100, "disponivel"))
+        s.passo()
+        self.assertEqual((d.posicao, d.energia_atual), ("A", 98))
+
+    def test_novo_alvo_interrompe_regresso_no_proximo_no(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B")
+        a.adicionar_ligacao("B", "C", 2)
+        a.adicionar_ligacao("B", "D", 2)
+        d = drone("DR1", "A")
+        d.posicao = "C"
+        i = intruso("IN1", "D")
+        i.tempo_entrada = 1
+        s = Simulacao(a, [d], [i])
+        s.passo()
+        self.assertEqual(d.tarefa, "volta a A")
+        s.passo()
+        self.assertEqual(d.posicao, "B")
+        s.passo()
+        self.assertEqual((d.alvo, s.movimentos[d.id]["destino"]), ("IN1", "D"))
+
+    def test_espera_pela_porta_e_sobrevoa_barreira(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B")
+        a.adicionar_porta("A", "B", False)
+        a.adicionar_barreira("A", "B", True)
+        d = drone("DR1", "A")
+        d.posicao = "B"
+        s = Simulacao(a, [d], [])
+        s.passo()
+        self.assertEqual((d.posicao, d.tarefa), ("B", "sem rota para A"))
+        a.alterar_porta("A", "B", True)
+        s.passo()
+        self.assertEqual(d.posicao, "A")
+
+    def test_replaneia_se_a_porta_fechar_durante_o_regresso(self):
+        a = Ambiente()
+        for u, v in [("A", "B"), ("B", "C"), ("B", "D"), ("D", "A")]:
+            a.adicionar_ligacao(u, v)
+        a.adicionar_porta("A", "B")
+        d = drone("DR1", "A")
+        d.posicao = "C"
+        s = Simulacao(a, [d], [])
+        s.passo()
+        self.assertEqual(s.percursos[d.id], ["A"])
+        a.alterar_porta("A", "B", False)
+        s.passo()
+        self.assertEqual(d.posicao, "D")
+        s.passo()
+        self.assertEqual(d.posicao, "A")
+        self.assertEqual(s.estrategia.n_pesquisas, 2)
+
+
 class TestAlvos(unittest.TestCase):
     def test_intercetor_termina_so_a_aresta_atual_apos_captura(self):
         estrategia = CoordenacaoCooperativa("bfs")
@@ -233,12 +361,36 @@ class TestBloqueios(unittest.TestCase):
         bloqueios = [t for t in s.registo if "bloqueado" in t[1]]
         self.assertEqual(len(bloqueios), 1)
 
-    def test_barreira_ativa_tambem_bloqueia(self):
+    def test_drone_sobrevoa_barreira_com_duracao_e_consumo_normais(self):
         s = sim([drone("DR1", "C")])
         s.ambiente.adicionar_barreira("C", "D", True)
         s.atribuir_percurso("DR1", ["C", "D"])
         s.passo()
-        self.assertEqual(s.drones["DR1"].posicao, "C")
+        self.assertEqual(s.movimentos["DR1"]["tempo_restante"], 1)
+        s.passo()
+        self.assertEqual(s.drones["DR1"].posicao, "D")
+        self.assertEqual(s.drones["DR1"].energia_atual, 96)
+        self.assertNotIn("D", s.ambiente.vizinhos("C"))
+
+    def test_barreira_bloqueia_intruso_ate_desativacao(self):
+        s = sim([], [intruso("IN1", "C")])
+        s.ambiente.adicionar_barreira("C", "D", True)
+        s.atribuir_percurso("IN1", ["C", "D"])
+        self.assertFalse(s._tentar_iniciar("IN1"))
+        s.ambiente.alterar_barreira("C", "D", False)
+        self.assertTrue(s._tentar_iniciar("IN1"))
+
+    def test_porta_fechada_prevalece_sobre_barreira(self):
+        s = sim([drone("DR1", "B")], [intruso("IN1", "C")])
+        s.ambiente.adicionar_barreira("B", "C", True)
+        s.ambiente.alterar_porta("B", "C", False)
+        s.atribuir_percurso("DR1", ["B", "C"])
+        s.atribuir_percurso("IN1", ["C", "B"])
+        self.assertFalse(s._tentar_iniciar("DR1"))
+        self.assertFalse(s._tentar_iniciar("IN1"))
+        s.ambiente.alterar_porta("B", "C", True)
+        self.assertTrue(s._tentar_iniciar("DR1"))
+        self.assertFalse(s._tentar_iniciar("IN1"))
 
 
 class TestFim(unittest.TestCase):
@@ -313,29 +465,22 @@ class TestEventos(unittest.TestCase):
         texto = porta.getvalue()
         self.assertLess(texto.index("Eventos do ambiente"), texto.index("Porta B3-C3 abriu"))
         self.assertLess(texto.index("Porta B3-C3 abriu"), texto.index("┌────┐"))
-        with redirect_stdout(StringIO()) as barreira:
-            s.passo(mostrar=True)
-        self.assertIn("Barreira C4-C5 desativada", barreira.getvalue())
-        self.assertNotIn("Porta B3-C3", barreira.getvalue())
         with redirect_stdout(StringIO()) as sem_eventos:
             s.passo(mostrar=True)
         self.assertNotIn("Eventos do ambiente", sem_eventos.getvalue())
 
-    def test_barreira_ativa_e_desativa(self):
+    def test_evento_antigo_nao_ativa_barreira(self):
         a = self.mapa_eventos(True)
-        a.adicionar_barreira("C", "D", False)
-        ev = [{"tempo": 1, "tipo": "barreira", "origem": "C", "destino": "D", "ativa": True},
-              {"tempo": 3, "tipo": "barreira", "origem": "C", "destino": "D", "ativa": False}]
+        a.adicionar_barreira("C", "D")
+        ev = [{"tempo": 1, "tipo": "barreira", "origem": "C", "destino": "D", "ativa": True}]
         s = self.com_eventos(a, ev)
         s.passo()
-        self.assertTrue(s.ambiente.barreiras[frozenset(("C", "D"))])
-        s.passo()
-        s.passo()
-        self.assertFalse(s.ambiente.barreiras[frozenset(("C", "D"))])
+        self.assertIn("D", a.vizinhos("C"))
+        self.assertFalse(s.alteracoes_do_passo)
 
     def test_cenario_dinamico_carrega_os_eventos(self):
         s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
-        self.assertEqual(len(s.eventos), 7)
+        self.assertEqual(len(s.eventos), 5)
 
 
 class TestReplaneamentoIntrusos(unittest.TestCase):

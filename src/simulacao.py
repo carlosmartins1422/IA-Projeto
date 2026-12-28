@@ -12,7 +12,7 @@ import re
 from ambiente import Ambiente
 from agentes import Drone, Intruso
 from procura import custo_aresta, a_estrela, rota_recarga
-from coordenacao import PerseguicaoDireta, posicao_observada, saltos_ate
+from coordenacao import CoordenacaoCooperativa, PerseguicaoDireta, posicao_observada, saltos_ate
 
 
 # Cores
@@ -136,7 +136,7 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas, movimentos
                                 print(f"{VERMELHO} X{comprimento}  {RESET}", end="")
                         elif chave in ambiente.barreiras:
                             comprimento = ambiente.grafo[anterior][j] # Comprimento da aresta entre os nós
-                            if ambiente.barreiras[chave]:
+                            if ambiente.barreira_ativa(chave):
                                 print(f"{AMARELO} X{comprimento}  {RESET}", end="")
                             else:
                                 print(f"{AMARELO} ─{comprimento}─ {RESET}", end="")
@@ -219,7 +219,7 @@ def imprimir_mapa(ambiente, drones, intrusos, bens, saidas, recargas, movimentos
                                 print(f"   {VERMELHO}X{comprimento}{RESET}", end="")
                         elif chave in ambiente.barreiras:
                             comprimento = ambiente.grafo[j][no_baixo] # Comprimento da aresta entre os nós
-                            if ambiente.barreiras[chave]:
+                            if ambiente.barreira_ativa(chave):
                                 print(f"   {AMARELO}X{comprimento}{RESET}", end="")
                             else:
                                 print(f"   {AMARELO}|{comprimento}{RESET}", end="")
@@ -250,12 +250,17 @@ class AmbienteSemZonas:
 
 class Simulacao:
     def __init__(self, ambiente, drones, intrusos, duracao_maxima=100, perseguicao=True, eventos=(),
-                 estrategia=None, margem_recarga=0.10):
+                 estrategia=None, margem_recarga=0.10, duracao_barreira=5,
+                 intervalo_barreira=10, consumo_barreira=5):
         self.ambiente = ambiente
 
         # Dicionários id -> objeto, guardados por ordem de id (desempate da Fase 1)
         self.drones = {d.id: d for d in sorted(drones, key=lambda d: d.id)}
         self.intrusos = {i.id: i for i in sorted(intrusos, key=lambda i: i.id)}
+
+        for drone in self.drones.values():
+            if drone.perfil == "guarda" and drone.bem_atribuido not in ambiente.bens:
+                raise ValueError(f"{drone.id}: o bem {drone.bem_atribuido} não existe no cenário.")
 
         repetidos = set(self.drones) & set(self.intrusos)
         if repetidos:
@@ -264,8 +269,22 @@ class Simulacao:
         if not 0 <= margem_recarga < 1:
             raise ValueError("A margem de recarga deve estar entre 0 e 1 (exclusivo).")
         self.margem_recarga = margem_recarga
+        if type(duracao_barreira) is not int or duracao_barreira < 1:
+            raise ValueError("A duração da barreira deve ser um inteiro positivo.")
+        if type(intervalo_barreira) is not int or intervalo_barreira < 0:
+            raise ValueError("O intervalo entre ativações deve ser um inteiro não negativo.")
+        if (type(consumo_barreira) not in (int, float) or
+                not math.isfinite(consumo_barreira) or consumo_barreira < 0):
+            raise ValueError("O consumo da barreira deve ser finito e não negativo.")
+        self.prever_barreiras = False
+        self.proposta_barreira = None
+        self.duracao_barreira = duracao_barreira
+        self.intervalo_barreira = intervalo_barreira
+        self.consumo_barreira = consumo_barreira
         self.duracao_maxima = duracao_maxima
         self.tempo = 0
+        # None distingue um nó nunca observado de um nó visto no instante zero.
+        self.ultima_observacao = dict.fromkeys(ambiente.grafo, None)
         self.entradas = None
 
         # Estado do movimento de cada agente (drone OU intruso), indexado por id:
@@ -291,8 +310,9 @@ class Simulacao:
         else:
             self.estrategia = None
         
-        # Eventos do edifício ainda por aplicar (portas/barreiras), por ordem de tempo
-        self.eventos = sorted(eventos, key=lambda e: e["tempo"])
+        # Ignorar eventos de barreira de cenários antigos. Só os drones as controlam.
+        self.eventos = sorted((e for e in eventos if e["tipo"] != "barreira"),
+                              key=lambda e: e["tempo"])
         self.alteracoes_do_passo = []
 
     # ------------------------------------------------------------------
@@ -317,6 +337,9 @@ class Simulacao:
                 custo_voo=d["custo_voo"], custo_parado=d["custo_parado"],
                 custo_recarga=d["custo_recarga"],
                 alcance_deteccao=d.get("alcance_deteccao", 2),
+                perfil=d.get("perfil", "sentinela"),
+                bem_atribuido=d.get("bem_atribuido"),
+                raio_patrulha=d.get("raio_patrulha", 2),
             )
             for d in dados["drones"]
         ]
@@ -334,7 +357,11 @@ class Simulacao:
         
         eventos = dados.get("eventos", [])
         sim = cls(ambiente, drones, intrusos, duracao, eventos=eventos, estrategia=estrategia,
-                  margem_recarga=dados["parametros"].get("margem_recarga", 0.10))
+                  margem_recarga=dados["parametros"].get("margem_recarga", 0.10),
+                  duracao_barreira=dados["parametros"].get("duracao_barreira", 5),
+                  intervalo_barreira=dados["parametros"].get("intervalo_barreira", 10),
+                  consumo_barreira=dados["parametros"].get("consumo_barreira", 5))
+        sim.prever_barreiras = dados["parametros"].get("prever_barreiras", False)
         sim.entradas = dados.get("entradas")
         if semente is not None:
             sim.aplicar_entradas(sim.sortear_entradas(sim.entradas_validas(), semente))
@@ -444,11 +471,11 @@ class Simulacao:
 
         agente = self.agente(id_agente)
         origem, destino = agente.posicao, percurso[0]
-        vizinhos = self.ambiente.vizinhos(origem)   # só ligações abertas neste instante
+        mapa = self.ambiente.mapa_voo() if id_agente in self.drones else self.ambiente
+        vizinhos = mapa.vizinhos(origem)
 
         if destino not in vizinhos:
-            # Porta fechada/barreira ativa (ou nó inexistente): o agente espera e volta
-            # a tentar no passo seguinte. O replaneamento fica para um ponto posterior da Fase 3.
+            # Uma porta fechada impede a partida de todos. Uma barreira só impede intrusos.
             if id_agente not in self.bloqueados:
                 self.bloqueados.add(id_agente)
                 self.registo.append((self.tempo, f"{id_agente} bloqueado em {origem}: {origem}->{destino} indisponível"))
@@ -522,24 +549,27 @@ class Simulacao:
             custos.append(rota[0] + espera * drone.consumo_parado)
         return min(custos, default=math.inf)
 
-    def _precisa_recarga(self, drone):
+    def _energia_necessaria(self, drone, ativar=False):
         # Sem postos no cenário mantém-se o modelo de autonomia limitada.
-        if not self.ambiente.estacoes:
-            return False
         percurso = self.percursos.get(drone.id)
-        vizinhos = self.ambiente.vizinhos(drone.posicao)
+        vizinhos = self.ambiente.mapa_voo().vizinhos(drone.posicao)
         if percurso and percurso[0] in vizinhos:
             proximo = percurso[0]
             gasto = vizinhos[proximo] * drone.consumo_movimento
         else:
             proximo = drone.posicao
-            gasto = drone.consumo_parado if drone.foi_ativado else 0
-            if drone.energia_atual == drone.energia_max and not gasto:
-                return False
+            gasto = drone.consumo_parado if drone.foi_ativado or ativar else 0
+            if not ativar and drone.energia_atual == drone.energia_max and not gasto:
+                return 0
+        if not self.ambiente.estacoes:
+            return gasto
         rota = self._rota_disponivel(drone, proximo)
         margem = drone.energia_max * self.margem_recarga
         regresso = rota[0] if rota else self._regresso_com_espera(drone, proximo)
-        return drone.energia_atual < gasto + regresso + margem
+        return gasto + regresso + margem
+
+    def _precisa_recarga(self, drone):
+        return bool(self.ambiente.estacoes) and drone.energia_atual < self._energia_necessaria(drone)
 
     def _iniciar_recarga(self, drone):
         posto = drone.estacao_reservada
@@ -555,6 +585,7 @@ class Simulacao:
     def _regressar(self, drone):
         # Recalcula a cada nó, incluindo depois de alterações no mapa.
         drone.alvo = None
+        drone.destino_patrulha = None
         rota = self._rota_disponivel(drone, drone.posicao)
         self.bloqueados.discard(drone.id)
         if rota is None or rota[0] > drone.energia_atual:
@@ -610,12 +641,106 @@ class Simulacao:
             movimento = self.movimentos.get(drone.id)
             self.percursos[drone.id] = [movimento["destino"]] if movimento else []
 
+    def _drones_disponiveis_no_no(self):
+        return [d for d in self.drones.values()
+                if d.estado == "disponivel" and d.id not in self.movimentos]
+
+    def _registar_observacoes(self):
+        """Atualiza a cobertura da equipa sem apagar observações anteriores."""
+        for drone in self._drones_disponiveis_no_no():
+            drone.ultima_visita[drone.posicao] = self.tempo
+            visiveis = saltos_ate(self.ambiente, drone.posicao, drone.alcance_deteccao)
+            for no in visiveis:
+                self.ultima_observacao[no] = self.tempo
+
+    def _planear_sentinela(self, drone):
+        """Sem missão, vigiar o posto inicial ou regressar até ele."""
+        posto = drone.posicao_inicial
+        if drone.posicao == posto:
+            drone.tarefa = f"vigia {posto}"
+            self.percursos[drone.id] = []
+            return
+
+        # Manter a rota evita que a DFS mude de ramo a cada passo.
+        percurso = self.percursos.get(drone.id, [])
+        if (percurso and percurso[-1] == posto
+                and percurso[0] in self.ambiente.mapa_voo().vizinhos(drone.posicao)):
+            drone.tarefa = f"volta a {posto}"
+            return
+
+        rota = self.estrategia.procurar_percurso(
+            self.ambiente, drone.posicao, posto, drone.velocidade)
+        if not rota["sucesso"]:
+            self.percursos[drone.id] = []
+            drone.tarefa = f"sem rota para {posto}"
+            return
+
+        drone.tarefa = f"volta a {posto}"
+        self.atribuir_percurso(drone.id, rota["caminho"])
+
+    def _zona_guarda(self, drone, voo):
+        """Escolher outro bem apenas quando o anterior deixou de estar disponível."""
+        bens = self.ambiente.bens
+        if drone.bem_atribuido is None or not bens[drone.bem_atribuido]["disponivel"]:
+            distancias = saltos_ate(voo, drone.posicao, len(voo.grafo))
+            candidatos = [(distancias[b["local"]], ident) for ident, b in bens.items()
+                          if b["disponivel"] and b["local"] in distancias]
+            novo = min(candidatos)[1] if candidatos else None
+            if novo != drone.bem_atribuido:
+                drone.bem_atribuido = novo
+                drone.destino_patrulha = None
+                msg = f"passou a proteger {novo}" if novo else "ficou sem bem acessível"
+                self.registo.append((self.tempo, f"{drone.id} {msg}"))
+            if novo is None:
+                # Sem bens, aplicar a mesma regra de cobertura a todo o mapa acessível.
+                return set(distancias) if not any(b["disponivel"] for b in bens.values()) else set()
+
+        centro = bens[drone.bem_atribuido]["local"]
+        return set(saltos_ate(voo, centro, drone.raio_patrulha))
+
+    def _planear_guarda(self, drone):
+        voo = self.ambiente.mapa_voo()
+        zona = self._zona_guarda(drone, voo)
+        dentro = drone.posicao in zona
+        percurso = self.percursos.get(drone.id, [])
+        # Conservar o destino até à chegada, salvo alteração da zona ou da rota.
+        if (percurso and percurso[-1] == drone.destino_patrulha
+                and percurso[-1] in zona and (not dentro or zona.issuperset(percurso))
+                and percurso[0] in voo.vizinhos(drone.posicao)):
+            return
+
+        drone.destino_patrulha = None
+        self.percursos[drone.id] = []
+        if not zona:
+            drone.tarefa = "aguarda bem acessível"
+            return
+        if dentro and len(zona) == 1:
+            drone.tarefa = f"vigia {drone.bem_atribuido or drone.posicao}"
+            return
+
+        if dentro:
+            def prioridade(no):
+                visto = self.ultima_observacao[no]
+                return (visto if visto is not None else -1, drone.ultima_visita.get(no, -1), no)
+
+            objetivo = min(zona - {drone.posicao}, key=prioridade)
+            mapa = voo.restringir_zona(zona)
+        else:
+            # Ao regressar de outra tarefa, basta alcançar a primeira entrada na zona.
+            objetivo = zona
+            mapa = voo
+
+        rota = self.estrategia.procurar_percurso(mapa, drone.posicao, objetivo, drone.velocidade)
+        if not rota["sucesso"]:
+            drone.tarefa = f"sem rota para {drone.bem_atribuido}"
+            return
+        drone.destino_patrulha = rota["caminho"][-1]
+        acao = f"guarda {drone.bem_atribuido}" if drone.bem_atribuido else "explora"
+        drone.tarefa = f"{acao} → {drone.destino_patrulha}"
+        self.atribuir_percurso(drone.id, rota["caminho"])
+
     def _atualizar_perseguicao(self):
-        drones_parados = [
-            drone for id_drone, drone in self.drones.items()
-            if id_drone not in self.movimentos
-            and drone.estado == "disponivel"
-        ]
+        drones_parados = self._drones_disponiveis_no_no()
         if self.estrategia is None:
             for drone in drones_parados:
                 if self._precisa_recarga(drone):
@@ -646,6 +771,13 @@ class Simulacao:
                     f"{id_intruso} detetado pela primeira vez em {posicao}"
                 ))
 
+        # Os planos deste passo já devem considerar as ligações reabertas.
+        if isinstance(self.estrategia, CoordenacaoCooperativa) and self.estrategia.controla_barreiras:
+            for chave in list(self.ambiente.barreiras_temporarias):
+                if self.estrategia.deve_libertar(
+                        self.ambiente, chave, detetados, self.tempo, self.movimentos):
+                    self._libertar_barreira(chave, "já não atrasa a fuga")
+
         # Uma reserva pode alterar a estação disponível para outro drone.
         # Redistribuir os alvos de imediato, retirando um drone a cada repetição.
         em_transito = [d.id for d in self.drones.values()
@@ -656,14 +788,20 @@ class Simulacao:
                 plano = planos.get(drone.id)
                 if plano is not None:
                     tipo = plano.get("tipo", "perseguir")
+                    drone.destino_patrulha = None
                     drone.alvo = plano["alvo"]
                     drone.tarefa = f"{tipo}: {drone.alvo}"
                     self.atribuir_percurso(drone.id, plano["caminho"])
                 else:
                     drone.alvo = None
-                    drone.tarefa = None
-                    self.percursos[drone.id] = []
                     self.bloqueados.discard(drone.id)
+                    if drone.perfil == "sentinela":
+                        self._planear_sentinela(drone)
+                    elif drone.perfil == "guarda":
+                        self._planear_guarda(drone)
+                    else:
+                        drone.tarefa = None
+                        self.percursos[drone.id] = []
 
                 if self._precisa_recarga(drone):
                     self._regressar(drone)
@@ -672,8 +810,70 @@ class Simulacao:
             else:
                 break
 
+        self.proposta_barreira = None
+        # Só decidir depois das reservas de recarga e antes de entrar nas arestas.
+        if not isinstance(self.estrategia, CoordenacaoCooperativa):
+            return
+        if not (self.estrategia.controla_barreiras or self.prever_barreiras):
+            return
+        proposta = self.propor_barreira(detetados)
+        if not proposta:
+            return
+        if self.estrategia.controla_barreiras:
+            self.ativar_barreira(proposta["drone"], proposta["origem"],
+                                 proposta["destino"], proposta["alvo"])
+        else:
+            self.proposta_barreira = proposta
+            self.proposta_barreira["tempo"] = self.tempo
+            self.registo.append((self.tempo, self.texto_proposta()))
+
+    def propor_barreira(self, detetados):
+        """Apenas recomenda. Não altera o mapa, a bateria ou os planos de movimento."""
+        if not detetados:
+            return None
+        ocupados = {b["drone"] for b in self.ambiente.barreiras_temporarias.values()}
+        margens = {}
+        intercecoes = {}
+        for drone in self.drones.values():
+            if drone.estado != "disponivel":
+                continue
+            plano = self.estrategia.planos.get(drone.id)
+            if plano and plano["tipo"] == "intercetar":
+                # Em trânsito, o custo original já inclui passos decorridos.
+                destino = plano["destino"]
+                percurso = self.percursos.get(drone.id, [])
+                movimento = self.movimentos.get(drone.id)
+                tempo = movimento["tempo_restante"] if movimento else 0
+                caminho = percurso if movimento else [drone.posicao] + percurso
+                for u, v in zip(caminho, caminho[1:]):
+                    tempo += custo_aresta(self.ambiente.grafo[u][v], drone.velocidade)
+                intercecoes[destino] = min(tempo, intercecoes.get(destino, math.inf))
+
+            if (drone.id in self.movimentos or drone.id in ocupados
+                    or self.tempo < drone.proxima_ativacao_barreira):
+                continue
+            margem = drone.energia_atual - self.consumo_barreira - self._energia_necessaria(drone, ativar=True)
+            if margem >= 0:
+                margens[drone] = margem
+
+        if not margens:
+            return None
+        avaliacoes = self.estrategia.avaliar_barreiras(
+            self.ambiente, detetados, self.duracao_barreira, self.movimentos)
+        return self.estrategia.escolher_barreira(self.ambiente, avaliacoes, margens, intercecoes)
+
+    def texto_proposta(self):
+        p = self.proposta_barreira
+        return (f"Proposta {p['drone']} · {p['origem']}-{p['destino']} · "
+                f"{p['alvo']} +{p['beneficio']} passos")
+
     def passo(self, mostrar=False):
         # Um passo de simulação (ver a ordem no topo do ficheiro).
+        self.alteracoes_do_passo.clear()
+        # Também é possível iniciar a simulação chamando passo() diretamente.
+        if self.tempo == 0:
+            self._aplicar_eventos()
+            self._registar_observacoes()
         self._resolver_intrusos()
         self._preparar_recargas()
         self._atualizar_perseguicao()
@@ -688,8 +888,14 @@ class Simulacao:
             drone = self.drones.get(ident)
             if drone and drone.estado == "a_regressar" and not self.percursos[ident]:
                 self._regressar(drone)
+            elif (drone and self.estrategia is not None and drone.perfil == "sentinela"
+                  and drone.estado == "disponivel" and drone.alvo is None
+                  and drone.posicao == drone.posicao_inicial):
+                drone.tarefa = f"vigia {drone.posicao}"
+                self.registo.append((self.tempo, f"{ident} retomou a vigilância em {drone.posicao}"))
         self._resolver_intrusos()
-        
+        self._registar_observacoes()
+
         if mostrar:
             self.mostrar_estado()
             
@@ -740,15 +946,88 @@ class Simulacao:
         
          
     
+    def ativar_barreira(self, id_drone, origem, destino, alvo=None):
+        """Bloqueia novas travessias terrestres sem interromper as já iniciadas."""
+        drone = self.drones[id_drone]
+        ambiente = self.ambiente
+        chave = frozenset((origem, destino))
+        if chave not in ambiente.barreiras:
+            raise ValueError("Não existe barreira nesta ligação.")
+        if ambiente.barreira_ativa(chave) or not ambiente.portas.get(chave, True):
+            raise ValueError("A ligação já está bloqueada.")
+        if drone.estado != "disponivel" or id_drone in self.movimentos:
+            raise ValueError("O drone tem de estar disponível num nó.")
+        alvo = drone.alvo if alvo is None else alvo
+        intruso = self.intrusos.get(alvo)
+        if (not intruso or intruso.estado != "ativo" or intruso.tempo_entrada > self.tempo
+                or intruso.primeira_detecao is None
+                or (self.estrategia and alvo not in self.estrategia.conhecimento)):
+            raise ValueError("O drone precisa de um alvo ativo já detetado.")
+        bloqueios = ambiente.barreiras_temporarias
+        if any(b["drone"] == id_drone for b in bloqueios.values()):
+            raise ValueError("Este drone já controla uma barreira.")
+        if self.tempo < drone.proxima_ativacao_barreira:
+            raise ValueError(f"Próxima ativação possível em T {drone.proxima_ativacao_barreira}.")
+        if drone.energia_atual < self.consumo_barreira:
+            raise ValueError("Bateria insuficiente para ativar a barreira.")
+        visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
+        if chave.isdisjoint(visiveis):
+            raise ValueError("A barreira está fora do alcance do drone.")
+
+        fim = self.tempo + self.duracao_barreira
+        bloqueios[chave] = {"drone": id_drone, "alvo": alvo, "fim": fim}
+        if self._locais_sem_saida():
+            del bloqueios[chave]
+            raise ValueError("A barreira deixaria locais sem rota de evacuação.")
+
+        drone.energia_atual -= self.consumo_barreira
+        drone.foi_ativado = True
+        drone.proxima_ativacao_barreira = self.tempo + self.intervalo_barreira
+        msg = f"{id_drone} ativou barreira {origem}-{destino} até T {fim} (alvo {alvo})"
+        self.registo.append((self.tempo, msg))
+        self.alteracoes_do_passo.append((False, msg))
+        if drone.energia_atual == 0:
+            self._ficar_sem_energia(drone, "ativação de barreira")
+
+    def desativar_barreira(self, id_drone, origem, destino):
+        chave = frozenset((origem, destino))
+        bloqueio = self.ambiente.barreiras_temporarias.get(chave)
+        if not bloqueio or bloqueio["drone"] != id_drone:
+            raise ValueError("Só o drone que ativou a barreira pode libertá-la.")
+        self._libertar_barreira(chave, "decisão do drone")
+
+    def _libertar_barreira(self, chave, motivo):
+        bloqueio = self.ambiente.barreiras_temporarias.pop(chave)
+        u, v = sorted(chave)
+        livre = v in self.ambiente.vizinhos(u)
+        msg = f"{bloqueio['drone']} libertou barreira {u}-{v} ({motivo})"
+        if not livre:
+            msg += " · ligação bloqueada pelo edifício"
+        self.registo.append((self.tempo, msg))
+        self.alteracoes_do_passo.append((livre, msg))
+
     def _locais_sem_saida(self):
         # Conjunto dos nós que NÃO têm caminho (com as ligações abertas agora) até uma saída
         return {no for no in self.ambiente.grafo if not self.ambiente.existe_rota_saida(no)}
 
-    def _alterar_ligacao(self, evento, valor):
-        if evento["tipo"] == "porta":
-            self.ambiente.alterar_porta(evento["origem"], evento["destino"], valor)
-        else:
-            self.ambiente.alterar_barreira(evento["origem"], evento["destino"], valor)
+    def _preservar_evacuacao(self, sem_saida_antes):
+        """Dá prioridade ao edifício se bastar libertar bloqueios dos drones."""
+        if not self._locais_sem_saida() - sem_saida_antes:
+            return True
+        bloqueios = self.ambiente.barreiras_temporarias
+        if not bloqueios:
+            return False
+
+        # Testar primeiro sem bloqueios, sem perder nenhum se o evento for inválido.
+        self.ambiente.barreiras_temporarias = {}
+        if self._locais_sem_saida() - sem_saida_antes:
+            self.ambiente.barreiras_temporarias = bloqueios
+            return False
+        for chave, bloqueio in bloqueios.items():
+            self.ambiente.barreiras_temporarias[chave] = bloqueio
+            if self._locais_sem_saida() - sem_saida_antes:
+                self._libertar_barreira(chave, "rota de evacuação")
+        return True
 
     def _evento_recarga(self, evento):
         posto = evento.get("estacao")
@@ -785,7 +1064,9 @@ class Simulacao:
         self.percursos[drone.id] = [movimento["destino"]] if movimento else []
 
     def _aplicar_eventos(self):
-        self.alteracoes_do_passo.clear()
+        for chave, bloqueio in list(self.ambiente.barreiras_temporarias.items()):
+            if self.tempo >= bloqueio["fim"]:
+                self._libertar_barreira(chave, "prazo terminado")
         # Aplica os eventos agendados para este instante (ou já atrasados).
         while self.eventos and self.eventos[0]["tempo"] <= self.tempo:
             evento = self.eventos.pop(0)
@@ -793,38 +1074,30 @@ class Simulacao:
             if tipo == "recarga":
                 self._evento_recarga(evento)
                 continue
-            if tipo not in ("porta", "barreira"):
+            if tipo != "porta":
                 raise ValueError(f"Tipo de evento desconhecido: {tipo}")
             ligacao = f"{evento['origem']}-{evento['destino']}"
             chave = frozenset((evento["origem"], evento["destino"]))
 
-            if tipo == "porta":
-                novo = evento["aberta"]
-                antigo = self.ambiente.portas.get(chave)
-            else:
-                novo = evento["ativa"]
-                antigo = self.ambiente.barreiras.get(chave)
+            novo = evento["aberta"]
+            antigo = self.ambiente.portas.get(chave)
 
             if antigo == novo:
                 self.registo.append((self.tempo, f"{tipo} {ligacao}: evento sem efeito (já estava assim)"))
                 continue
 
             sem_saida_antes = self._locais_sem_saida()
-            self._alterar_ligacao(evento, novo)
+            self.ambiente.alterar_porta(evento["origem"], evento["destino"], novo)
 
             # Garantia do enunciado: o evento não pode deixar locais sem rota de evacuação
-            if self._locais_sem_saida() - sem_saida_antes:
-                self._alterar_ligacao(evento, antigo)   # desfazer
+            if not self._preservar_evacuacao(sem_saida_antes):
+                self.ambiente.alterar_porta(evento["origem"], evento["destino"], antigo)   # desfazer
                 self.registo.append((self.tempo, f"{tipo} {ligacao}: evento recusado "
                                                  f"(deixaria locais sem rota de evacuação)"))
                 continue
 
-            if tipo == "porta":
-                texto = "abriu" if novo else "fechou"
-                livre = novo
-            else:
-                texto = "ativada" if novo else "desativada"
-                livre = not novo
+            texto = "abriu" if novo else "fechou"
+            livre = novo and not self.ambiente.barreira_ativa(chave)
             self.registo.append((self.tempo, f"{tipo} {ligacao} {texto}"))
             self.alteracoes_do_passo.append((livre, f"{tipo.capitalize()} {ligacao} {texto}"))
 
@@ -1039,6 +1312,11 @@ class Simulacao:
             self.percursos.pop(id_intruso, None)
             self.bloqueados.discard(id_intruso)
 
+        for chave, bloqueio in list(self.ambiente.barreiras_temporarias.items()):
+            alvo = self.intrusos[bloqueio["alvo"]]
+            if alvo.estado != "ativo":
+                self._libertar_barreira(chave, f"{alvo.id} {alvo.estado}")
+
         self._limpar_alvos_invalidos()
 
 
@@ -1142,8 +1420,9 @@ class Simulacao:
         #   max_passos              -> no máximo N passos;
         #   ate_percursos_acabarem  -> pára quando já ninguém tem percurso por cumprir
         #                              (útil em demonstrações, enquanto não há captura/fuga).
-        self._aplicar_eventos()#eventos marcados para o instante 0
+        self._aplicar_eventos()  # Eventos marcados para o instante 0
         self._resolver_intrusos()
+        self._registar_observacoes()
         if mostrar:
             self.mostrar_estado()
         passos = 0
@@ -1175,6 +1454,8 @@ class Simulacao:
                   f"faltam: {mov['tempo_restante']} passo(s)")
         print()
 
+        if self.proposta_barreira:
+            print(f"T{self.proposta_barreira['tempo']} · {self.texto_proposta()}")
         if self.alteracoes_do_passo:
             print("Eventos do ambiente")
             for livre, mensagem in self.alteracoes_do_passo:
@@ -1281,4 +1562,4 @@ class Simulacao:
         print(f"{CINZENTO}─3─{RESET} - Ligação e comprimento   "
               f"{VERDE}─3─{RESET} - Porta aberta   "
               f"{VERMELHO}X3{RESET} - Porta fechada   "
-              f"{AMARELO}─3─ / X3{RESET} - Barreira inativa / ativa")
+              f"{AMARELO}─3─ / X3{RESET} - Barreira inativa / ativa (drones sobrevoam)")

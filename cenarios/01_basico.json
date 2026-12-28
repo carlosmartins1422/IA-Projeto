@@ -13,6 +13,16 @@
       "Saida",
       "Recarga"
     ],
+    "coordenadas": {
+      "Entrada": [0, 1],
+      "Hall": [1, 1],
+      "Recarga": [1, 0],
+      "CorredorA": [2, 0.35],
+      "CorredorB": [2, 1.65],
+      "SalaCofre": [3, 0.35],
+      "Arquivo": [3, 1.65],
+      "Saida": [4, 1]
+    },
     "arestas": [
       { "origem": "Entrada",   "destino": "Hall",      "comprimento": 2 },
       { "origem": "Hall",      "destino": "CorredorA", "comprimento": 3 },

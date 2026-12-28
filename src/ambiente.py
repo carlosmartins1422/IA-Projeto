@@ -4,14 +4,34 @@
 # Aplicar eventos de abertura/fecho e verificar a validade dos movimentos e da
 # condição de existir uma rota de evacuação válida conforme o enunciado.
 
+from copy import copy
+from math import isfinite
+
+
 class Ambiente:
     def __init__(self):
         self.grafo = {}
+        self.coordenadas = {}
         self.portas = {}
-        self.barreiras = {}
+        self.barreiras = {}  # Ligações com barreira
+        self.barreiras_temporarias = {}  # Bloqueios independentes dos drones
         self.bens = {}
         self.saidas = set()
         self.estacoes = {}
+
+    def definir_coordenadas(self, pontos):
+        """As posições de desenho não determinam os custos nem as ligações."""
+        if not isinstance(pontos, dict) or pontos.keys() != self.grafo.keys():
+            raise ValueError("As coordenadas devem identificar todos e apenas os nós do mapa.")
+        posicoes = {}
+        for no, par in pontos.items():
+            if (not isinstance(par, (list, tuple)) or len(par) != 2 or
+                    not all(type(v) in (float, int) and isfinite(v) for v in par)):
+                raise ValueError(f"Coordenadas inválidas em {no}. Usa dois números [x, y].")
+            posicoes[no] = tuple(par)
+        if len(set(posicoes.values())) != len(posicoes):
+            raise ValueError("Dois nós não podem ocupar as mesmas coordenadas.")
+        self.coordenadas = posicoes
 
     # Adicionar uma localização ao edifício
     def adicionar_local(self, local):
@@ -101,6 +121,25 @@ class Ambiente:
             "drone_a_carregar": None
         }
 
+    def barreira_ativa(self, chave):
+        return chave in self.barreiras_temporarias or self.barreiras.get(chave, False)
+
+    def mapa_voo(self):
+        """Vista para calcular movimentos de drones, sem alterar o mapa real."""
+        # A cópia superficial partilha o grafo e as portas. Apenas as barreiras
+        # deixam de contar como obstáculos e como risco para o percurso aéreo.
+        voo = copy(self)
+        voo.barreiras = {}
+        voo.barreiras_temporarias = {}
+        return voo
+
+    def restringir_zona(self, zona):
+        """Vista que impede o percurso de sair da zona, mesmo com DFS."""
+        vista = copy(self)
+        vista.grafo = {u: {v: custo for v, custo in self.grafo[u].items() if v in zona}
+                       for u in zona}
+        return vista
+
     # Consultar as ligações atualmente acessíveis
     def vizinhos(self, local):
         if local not in self.grafo:
@@ -112,7 +151,7 @@ class Ambiente:
             chave = frozenset((local, destino))
 
             porta_aberta = self.portas.get(chave, True)
-            barreira_ativa = self.barreiras.get(chave, False)
+            barreira_ativa = self.barreira_ativa(chave)
 
             if porta_aberta and not barreira_ativa:
                 resultado[destino] = comprimento
@@ -219,6 +258,9 @@ class Ambiente:
                 aresta["comprimento"]
             )
 
+        if "coordenadas" in dados["mapa"]:
+            ambiente.definir_coordenadas(dados["mapa"]["coordenadas"])
+
         # Portas
         for porta in dados["portas"]:
             ambiente.adicionar_porta(
@@ -227,13 +269,9 @@ class Ambiente:
                 porta["aberta"]
             )
 
-        # Barreiras
+        # O cenário indica onde há barreiras. Só os drones as ativam.
         for barreira in dados["barreiras"]:
-            ambiente.adicionar_barreira(
-                barreira["origem"],
-                barreira["destino"],
-                barreira["ativa"]
-            )
+            ambiente.adicionar_barreira(barreira["origem"], barreira["destino"])
 
         # Bens
         for bem in dados["bens"]:

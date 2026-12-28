@@ -5,9 +5,10 @@
 # protegendo uma saída ou antecipando a interceção, em vez de todos perseguirem o mesmo.
 
 from collections import deque
+from copy import copy
 import time
 
-from procura import a_estrela, procurar
+from procura import a_estrela, custo_aresta, procurar
 
 def saltos_ate(ambiente, origem, maximo):
     # BFS limitada: devolve {nó: nº de saltos} para todos os nós a <= 'maximo' saltos.
@@ -48,15 +49,9 @@ class PerseguicaoDireta:
         self.nos_explorados = 0
         self.tempo_pesquisa = 0.0
 
-    # def procurar_percurso(self, ambiente, origem, destino, velocidade):
-    #     return procurar(
-    #         ambiente, origem, destino, velocidade,
-    #         self.algoritmo, self.heuristica
-    #     )
-    
     def procurar_percurso(self, ambiente, origem, destino, velocidade):
         inicio = time.perf_counter()
-        r = procurar(ambiente, origem, destino, velocidade,
+        r = procurar(ambiente.mapa_voo(), origem, destino, velocidade,
                         self.algoritmo, self.heuristica)
         self.tempo_pesquisa += time.perf_counter() - inicio
         self.n_pesquisas += 1
@@ -117,6 +112,8 @@ class PerseguicaoDireta:
 
 
 class CoordenacaoCooperativa(PerseguicaoDireta):
+    controla_barreiras = False
+
     def __init__(self, algoritmo="astar", heuristica="referencia"):
         super().__init__(algoritmo, heuristica)
         self.planos = {}
@@ -125,6 +122,74 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
         super().esquecer_alvo(alvo)
         self.planos = {ident: plano for ident, plano in self.planos.items()
                        if plano["alvo"] != alvo}
+
+    def avaliar_barreiras(self, ambiente, detetados, duracao_barreira, em_transito=None,
+                          apenas_chave=None):
+        """Estima o atraso por alvo observado e barreira, sem alterar a missão.
+
+        Os tempos contam a partir de agora. Mantemos os restantes obstáculos
+        no estado atual e comparamos cada fecho isoladamente.
+        """
+        avaliacoes = []
+        for alvo, posicao in sorted(detetados.items()):
+            velocidade = self.velocidades_detetadas[alvo]
+            rota = a_estrela(ambiente, posicao, ambiente.saidas, velocidade)
+            if not rota["sucesso"]:
+                continue
+
+            # Na aresta, a posição observada é o destino da travessia em curso.
+            movimento = (em_transito or {}).get(alvo)
+            chegada = movimento["tempo_restante"] if movimento else 0
+            tempo_base = chegada + rota["custo"]
+            caminho = rota["caminho"]
+
+            # Fechar uma ligação fora desta rota deixa o caminho mínimo intacto.
+            for u, v in zip(caminho, caminho[1:]):
+                if chegada >= duracao_barreira:
+                    break
+                chave = frozenset((u, v))
+                if chave in ambiente.barreiras and (apenas_chave is None or chave == apenas_chave):
+                    teste = copy(ambiente)
+                    teste.barreiras = ambiente.barreiras.copy()
+                    teste.alterar_barreira(u, v, True)
+                    # Num grafo bidirecional, só as componentes dos extremos
+                    # podem perder a sua saída ao remover esta ligação.
+                    if teste.existe_rota_saida(u) and teste.existe_rota_saida(v):
+                        desvio = a_estrela(teste, posicao, teste.saidas, velocidade)
+                        atraso_desvio = desvio["custo"] - rota["custo"]
+                        espera = duracao_barreira - chegada
+                        beneficio = min(atraso_desvio, espera)
+                        avaliacoes.append({
+                            "alvo": alvo, "origem": u, "destino": v,
+                            "chegada_barreira": chegada,
+                            "saida_original": caminho[-1],
+                            "tempo_sem_barreira": tempo_base,
+                            "tempo_com_barreira": tempo_base + beneficio,
+                            "beneficio": beneficio,
+                            "resposta": "desviar" if atraso_desvio <= espera else "esperar",
+                            "saida": desvio["caminho"][-1] if atraso_desvio <= espera else caminho[-1],
+                        })
+                chegada += custo_aresta(ambiente.grafo[u][v], velocidade)
+        return avaliacoes
+
+    def escolher_barreira(self, ambiente, avaliacoes, margens, intercecoes):
+        """Escolhe um par barreira/drone. As margens já descontam o regresso."""
+        candidatos = []
+        for avaliacao in avaliacoes:
+            if avaliacao["beneficio"] < 2:
+                continue
+            saida = avaliacao["saida_original"]
+            if intercecoes.get(saida, float("inf")) <= avaliacao["tempo_sem_barreira"]:
+                continue
+            for drone, margem in margens.items():
+                visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
+                if avaliacao["origem"] in visiveis or avaliacao["destino"] in visiveis:
+                    candidatos.append({**avaliacao, "drone": drone.id, "margem": margem})
+
+        # Maior atraso, depois maior reserva de bateria. IDs tornam os empates estáveis.
+        return min(candidatos, default=None, key=lambda c: (
+            -c["beneficio"], -c["margem"], c["alvo"], c["origem"], c["destino"], c["drone"]
+        ))
 
     def atribuir_perseguidores(self, ambiente, drones, alvos_reservados=()):
         planos = {}
@@ -175,6 +240,7 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
 
         for alvo, posicao in sorted(self.conhecimento.items()):
 
+            # A previsão de fuga usa o mapa terrestre, incluindo as barreiras.
             previsao = a_estrela(
                 ambiente,
                 posicao,
@@ -268,3 +334,26 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
         self.planos = planos
 
         return {d.id: planos.get(d.id) for d in drones}
+
+
+class CooperativaComBarreiras(CoordenacaoCooperativa):
+    """Mantém a distribuição cooperativa de tarefas e executa a melhor proposta."""
+    controla_barreiras = True
+
+    def deve_libertar(self, ambiente, chave, detetados, tempo, movimentos):
+        """Só abrir antecipadamente se a observação confirmar que o atraso acabou."""
+        bloqueio = ambiente.barreiras_temporarias[chave]
+        alvo = bloqueio["alvo"]
+        if alvo not in detetados:
+            return False
+
+        # Simular a abertura desta barreira, mantendo todos os outros bloqueios.
+        aberto = copy(ambiente)
+        aberto.barreiras_temporarias = ambiente.barreiras_temporarias.copy()
+        del aberto.barreiras_temporarias[chave]
+        restante = bloqueio["fim"] - tempo
+        opcoes = self.avaliar_barreiras(
+            aberto, {alvo: detetados[alvo]}, restante, movimentos, apenas_chave=chave
+        )
+        # O custo de ativação já foi pago. Mesmo um passo de atraso ainda é útil.
+        return not any(opcao["beneficio"] > 0 for opcao in opcoes)

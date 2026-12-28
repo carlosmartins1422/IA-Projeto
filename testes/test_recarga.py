@@ -186,3 +186,16 @@ class TestRecarga(unittest.TestCase):
             evento = {"tempo": 0, "tipo": "recarga", "estacao": posto, "disponivel": valor}
             with self.assertRaises(ValueError):
                 Simulacao(mapa(), [], [], eventos=[evento]).executar(max_passos=0)
+
+    def test_sobrevoo_no_regresso_e_na_previsao_da_bateria(self):
+        a = mapa()
+        a.adicionar_barreira("A", "B", True)
+        a.adicionar_barreira("B", "C", True)
+        d = drone(energia=15)
+        s = Simulacao(a, [d], [], perseguicao=False)
+        s.atribuir_percurso(d.id, ["B", "C"])
+        self.assertTrue(s._precisa_recarga(d))
+        s.passo()
+        self.assertEqual((d.posicao, d.energia_atual, d.estado), ("A", 11, "a_carregar"))
+        a.adicionar_porta("A", "B", False)
+        self.assertIsNone(rota_recarga(a, "B", 2, ["R1"]))

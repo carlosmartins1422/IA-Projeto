@@ -1,6 +1,40 @@
 TRABALHO DE IA 2026/27 — TO-DO LIST POR FASES
 Perseguição, interceção e coordenação em labirintos dinâmicos
 
+PLANO ATUAL DE DESENVOLVIMENTO
+[X] 01. Integrar o Tkinter e manter a execução no terminal.
+[X] 02. Desenhar mapas com coordenadas opcionais no JSON.
+[X] 03.1. Permitir aos drones sobrevoar barreiras ativas, respeitando portas fechadas.
+[X] 03.2. Implementar ativação e desativação temporária de barreiras pelos drones, com custo e garantia de rota de fuga.
+[X] 03.3. Decidir quando ativar barreiras na estratégia cooperativa e comparar com as estratégias atuais.
+    [X] 03.3.1. Estimar o atraso de cada barreira na fuga prevista, considerando desvio e espera.
+    [X] 03.3.2. Escolher a barreira e o drone responsável.
+    [X] 03.3.3. Integrar a decisão numa nova estratégia cooperativa.
+    [X] 03.3.4. Reavaliar os bloqueios ativos a cada passo.
+    [X] 03.3.5. Disponibilizar a estratégia na interface e em --comparar.
+[X] 04. Implementar DFS, custo uniforme e procura gulosa.
+[ ] 05. Implementar a patrulha dos drones e comparar com a atuação sem patrulha.
+    [X] 05.1. Configurar os perfis sentinela, guarda e explorador no JSON.
+    [X] 05.2. Registar o último instante de observação de cada nó.
+    [X] 05.3. Implementar o comportamento do sentinela.
+    [X] 05.4. Implementar a patrulha do guarda em torno do bem atribuído.
+    [ ] 05.5. Implementar a patrulha do explorador.
+    [ ] 05.6. Coordenar as patrulhas dos drones.
+    [ ] 05.7. Integrar a patrulha com a perseguição, a interceção e a recarga.
+    [ ] 05.8. Mostrar os perfis e destinos de patrulha na interface.
+    [ ] 05.9. Apresentar um mapa de calor da cobertura.
+    [ ] 05.10. Criar um cenário de demonstração dos três perfis.
+    [ ] 05.11. Criar imagens distintas para os drones sentinela, guarda e explorador.
+[ ] 06. Criar um editor de cenários com validação, gravação e carregamento de JSON.
+[ ] 07. Implementar Weighted A*.
+[ ] 08. Rever os cenários existentes. Prolongar 01, preservar 02, descrever 03, reformular 04, manter 05, corrigir as vagas de 06, distinguir os perfis em 07, rever 08 e manter 09.
+[ ] 09. Diversificar os mapas e criar cenários para testar as funcionalidades novas.
+[ ] 10. Simular e rever cada cenário individualmente, comparando o objetivo com o comportamento observado.
+[ ] 11. Rever métricas, testes, experiências e análise estatística.
+[ ] 12. Concluir o relatório e preparar a apresentação e a defesa.
+
+PLANO INICIAL POR FASES
+
 FASE 1 — FORMULAR O PROBLEMA E DEFINIR AS REGRAS
 [X] Definir a representação do estado global: posições de drones/intrusos, bens, energia, estado das portas/barreiras e tempo.
 [X] Definir estados iniciais, objetivos dos drones (captura/interceção) e objetivos dos intrusos (recolher bens e fugir), incluindo condições de fim da missão.
@@ -22,7 +56,7 @@ FASE 3 — FAZER FUNCIONAR O SIMULADOR DINÂMICO
 [X] Implementar o ciclo da simulação, com avanço do tempo e atualização da posição dos agentes de acordo com as respetivas velocidades. (simulacao.py)
 [X] Implementar deteção de intrusos, recolha de bens, captura, fuga e resultados finais da missão. (simulacao.py)
 [X] Implementar consumo de autonomia, custos de operação e deslocação/uso de estações de recarga; considerar a sua disponibilidade. (agentes.py; simulacao.py)
-[X] Implementar eventos de abertura/fecho de portas e ativação de barreiras, produzindo bloqueios e alternativas de passagem. (ambiente.py; cenarios/02_dinamico.json)
+[X] Implementar eventos de abertura/fecho de portas, produzindo bloqueios e alternativas de passagem. (ambiente.py; cenarios/02_dinamico.json)
 [X] Garantir nos cenários dinâmicos a existência de uma rota de evacuação válida, mesmo quando ocorrem bloqueios temporários. (ambiente.py)
 [X] Implementar replaneamento quando uma rota deixa de ser válida ou surgem novas informações sobre intrusos e obstáculos. (simulacao.py)
 [X] Implementar pelo menos dois perfis de intrusos, com decisões diferentes sobre bens, evasão e fuga. (agentes.py)

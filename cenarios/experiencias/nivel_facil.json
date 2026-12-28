@@ -339,23 +339,19 @@
   "barreiras": [
     {
       "origem": "C4",
-      "destino": "C5",
-      "ativa": true
+      "destino": "C5"
     },
     {
       "origem": "D2",
-      "destino": "D3",
-      "ativa": false
+      "destino": "D3"
     },
     {
       "origem": "D5",
-      "destino": "E5",
-      "ativa": false
+      "destino": "E5"
     },
     {
       "origem": "B5",
-      "destino": "B6",
-      "ativa": false
+      "destino": "B6"
     }
   ],
   "bens": [

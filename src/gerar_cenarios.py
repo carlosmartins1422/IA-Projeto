@@ -46,14 +46,14 @@ def bens(locais):
 def gerar_eventos(base, intervalo):
     # Um evento a cada 'intervalo' passos (de t=4 a t=60), alternando o estado de cada
     # ligação à vez, para que todos os eventos mudem de facto o mapa
-    ligacoes = [("porta", "aberta", dict(p)) for p in base["portas"]]
-    ligacoes += [("barreira", "ativa", dict(b)) for b in base["barreiras"]]
+    portas = [dict(p) for p in base["portas"]]
+    if not portas:
+        return []
     eventos = []
     for i, tempo in enumerate(range(4, 61, intervalo)):
-        tipo, campo, ligacao = ligacoes[i % len(ligacoes)]
-        ligacao[campo] = not ligacao[campo]
-        eventos.append({"tempo": tempo, "tipo": tipo, "origem": ligacao["origem"],
-                        "destino": ligacao["destino"], campo: ligacao[campo]})
+        porta = portas[i % len(portas)]
+        porta["aberta"] = not porta["aberta"]
+        eventos.append({"tempo": tempo, "tipo": "porta", **porta})
     return eventos
 
 
@@ -108,7 +108,6 @@ def validar(c):
         assert i["posicao"] not in c["saidas"], (c["id"], i["id"], "começa numa saída")
     # Com o estado inicial, todos os nós têm de conseguir chegar a uma saída
     fechadas = {frozenset((p["origem"], p["destino"])) for p in c["portas"] if not p["aberta"]}
-    fechadas |= {frozenset((b["origem"], b["destino"])) for b in c["barreiras"] if b["ativa"]}
     alcancados, por_ver = set(c["saidas"]), list(c["saidas"])
     while por_ver:
         no = por_ver.pop()

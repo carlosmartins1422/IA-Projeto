@@ -339,23 +339,19 @@
   "barreiras": [
     {
       "origem": "C4",
-      "destino": "C5",
-      "ativa": true
+      "destino": "C5"
     },
     {
       "origem": "D2",
-      "destino": "D3",
-      "ativa": false
+      "destino": "D3"
     },
     {
       "origem": "D5",
-      "destino": "E5",
-      "ativa": false
+      "destino": "E5"
     },
     {
       "origem": "B5",
-      "destino": "B6",
-      "ativa": false
+      "destino": "B6"
     }
   ],
   "bens": [
@@ -501,65 +497,65 @@
     },
     {
       "tempo": 28,
-      "tipo": "barreira",
-      "origem": "C4",
-      "destino": "C5",
-      "ativa": false
-    },
-    {
-      "tempo": 32,
-      "tipo": "barreira",
-      "origem": "D2",
-      "destino": "D3",
-      "ativa": true
-    },
-    {
-      "tempo": 36,
-      "tipo": "barreira",
-      "origem": "D5",
-      "destino": "E5",
-      "ativa": true
-    },
-    {
-      "tempo": 40,
-      "tipo": "barreira",
-      "origem": "B5",
-      "destino": "B6",
-      "ativa": true
-    },
-    {
-      "tempo": 44,
       "tipo": "porta",
       "origem": "B3",
       "destino": "C3",
       "aberta": false
     },
     {
-      "tempo": 48,
+      "tempo": 32,
       "tipo": "porta",
       "origem": "B4",
       "destino": "C4",
       "aberta": true
     },
     {
-      "tempo": 52,
+      "tempo": 36,
       "tipo": "porta",
       "origem": "C2",
       "destino": "C3",
       "aberta": true
     },
     {
-      "tempo": 56,
+      "tempo": 40,
       "tipo": "porta",
       "origem": "D4",
       "destino": "D5",
       "aberta": true
     },
     {
-      "tempo": 60,
+      "tempo": 44,
       "tipo": "porta",
       "origem": "E3",
       "destino": "E4",
+      "aberta": false
+    },
+    {
+      "tempo": 48,
+      "tipo": "porta",
+      "origem": "E5",
+      "destino": "F5",
+      "aberta": false
+    },
+    {
+      "tempo": 52,
+      "tipo": "porta",
+      "origem": "B3",
+      "destino": "C3",
+      "aberta": true
+    },
+    {
+      "tempo": 56,
+      "tipo": "porta",
+      "origem": "B4",
+      "destino": "C4",
+      "aberta": false
+    },
+    {
+      "tempo": 60,
+      "tipo": "porta",
+      "origem": "C2",
+      "destino": "C3",
       "aberta": false
     }
   ],

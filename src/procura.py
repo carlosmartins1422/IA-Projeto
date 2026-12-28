@@ -1,16 +1,28 @@
-# ALGORITMOS DE PROCURA DE REFERÊNCIA
-# BFS (não informado) e A* (informado, com heurística de referência) implementados.
-# Não assumir que BFS minimiza custos variáveis: apenas minimiza nº de passos.
+# Procura em grafos. Os custos são medidos em passos de simulação.
 
 import heapq
 import math
 from collections import deque
+from contextvars import ContextVar
 
 from heuristicas import (
     heuristica_referencia,
     heuristica_obstaculos,
     heuristica_risco
 )
+
+
+# Observação opcional da GUI. Fora da janela não recolhemos os nós.
+registo_gui = ContextVar("registo_gui", default=None)
+
+
+def _observar(algoritmo, origem, objetivos):
+    registo = registo_gui.get()
+    if registo is None:
+        return None
+    expandidos = []
+    registo.append((algoritmo, origem, sorted(objetivos), expandidos))
+    return expandidos
 
 
 def custo_aresta(comprimento, velocidade):
@@ -28,7 +40,8 @@ def custo_caminho(ambiente, caminho, velocidade):
 
 
 def rota_recarga(ambiente, origem, consumo, estacoes):
-    """Dijkstra nas ligações abertas. Devolve (energia, estação, caminho) ou None."""
+    """Dijkstra nas ligações de voo. Devolve (energia, estação, caminho) ou None."""
+    ambiente = ambiente.mapa_voo()
     destinos = {}
     for identificador in sorted(estacoes):
         local = ambiente.estacoes[identificador]["local"]
@@ -63,6 +76,7 @@ def bfs(ambiente, origem, objetivo, velocidade=1):
     # objetivo: um nó (str) ou um conjunto de nós (ex.: ambiente.saidas).
     # Devolve um dicionário: sucesso, caminho, custo, nos_explorados.
     objetivos = {objetivo} if isinstance(objetivo, str) else set(objetivo)
+    ordem = _observar("BFS", origem, objetivos)
 
     def resultado(sucesso, caminho, explorados):
         custo = custo_caminho(ambiente, caminho, velocidade) if sucesso else None
@@ -83,6 +97,8 @@ def bfs(ambiente, origem, objetivo, velocidade=1):
     while fronteira:
         atual = fronteira.popleft()  # o mais antigo = o menos profundo
         explorados += 1
+        if ordem is not None:
+            ordem.append(atual)
 
         # sorted -> desempate por identificador (regra da Fase 1)
         for vizinho in sorted(ambiente.vizinhos(atual)):
@@ -90,23 +106,68 @@ def bfs(ambiente, origem, objetivo, velocidade=1):
                 continue
             pai[vizinho] = atual
             if vizinho in objetivos:  # teste do objetivo ao gerar o nó (como nos slides)
-                caminho = []
-                no = vizinho
-                while no is not None:
-                    caminho.append(no)
-                    no = pai[no]
-                caminho.reverse()
+                caminho = _reconstruir(pai, vizinho)
                 return resultado(True, caminho, explorados)
             fronteira.append(vizinho)
 
     return resultado(False, [], explorados)   # fronteira vazia: sem caminho
 
 
-def a_estrela(ambiente, origem, objetivo, velocidade=1, heuristica=None):
-    # A*: expande sempre o nó com menor f(n) = g(n) + h(n).
-    # heuristica: função h(no). Se None, usa a heurística de referência (grafo relaxado).
-    # Devolve o mesmo formato do BFS (permite comparar os dois diretamente).
+def dfs(ambiente, origem, objetivo, velocidade=1):
+    """Profundidade com pilha explícita, sem voltar a expandir nós visitados."""
     objetivos = {objetivo} if isinstance(objetivo, str) else set(objetivo)
+    ordem = _observar("DFS", origem, objetivos)
+    pilha = [(origem, None)] if origem in ambiente.grafo else []
+    pai = {}
+    while pilha:
+        atual, anterior = pilha.pop()
+        if atual in pai:
+            continue
+        # Fixar o pai ao retirar da pilha permite aprofundar o ramo atual.
+        pai[atual] = anterior
+        if atual in objetivos:
+            caminho = _reconstruir(pai, atual)
+            return {"sucesso": True, "caminho": caminho,
+                    "custo": custo_caminho(ambiente, caminho, velocidade),
+                    "nos_explorados": len(pai) - 1}
+        if ordem is not None:
+            ordem.append(atual)
+        # O menor identificador é o último a entrar e o primeiro a sair.
+        for vizinho in sorted(ambiente.vizinhos(atual), reverse=True):
+            if vizinho not in pai:
+                pilha.append((vizinho, atual))
+    return {"sucesso": False, "caminho": [], "custo": None, "nos_explorados": len(pai)}
+
+
+def _reconstruir(pai, no):
+    caminho = []
+    while no is not None:
+        caminho.append(no)
+        no = pai[no]
+    return caminho[::-1]
+
+
+def custo_uniforme(ambiente, origem, objetivo, velocidade=1):
+    """UCS dá prioridade ao menor custo acumulado g."""
+    return _procura_prioritaria(ambiente, origem, objetivo, velocidade, "UCS",
+                                lambda no: 0, lambda g, h: g)
+
+
+def gulosa(ambiente, origem, objetivo, velocidade=1, heuristica=None):
+    """A procura gulosa escolhe pela estimativa h e regista o custo real à parte."""
+    return _procura_prioritaria(ambiente, origem, objetivo, velocidade, "Gulosa",
+                                heuristica, lambda g, h: h)
+
+
+def a_estrela(ambiente, origem, objetivo, velocidade=1, heuristica=None):
+    """A* combina o custo acumulado e a estimativa até ao objetivo."""
+    return _procura_prioritaria(ambiente, origem, objetivo, velocidade, "A*",
+                                heuristica, lambda g, h: g + h)
+
+
+def _procura_prioritaria(ambiente, origem, objetivo, velocidade, nome, heuristica, prioridade):
+    objetivos = {objetivo} if isinstance(objetivo, str) else set(objetivo)
+    ordem = _observar(nome, origem, objetivos)
 
     if origem not in ambiente.grafo:
         return {"sucesso": False, "caminho": [], "custo": None, "nos_explorados": 0}
@@ -116,28 +177,25 @@ def a_estrela(ambiente, origem, objetivo, velocidade=1, heuristica=None):
 
     g = {origem: 0}                  # melhor custo conhecido desde a origem até cada nó
     pai = {origem: None}
-    fronteira = [(heuristica(origem), origem)]   # fila de prioridade (heap) de (f, nó)
+    fronteira = [(prioridade(0, heuristica(origem)), origem)]
     fechados = set()                 # nós já expandidos
     explorados = 0
 
     while fronteira:
-        f, atual = heapq.heappop(fronteira)   # nó com MENOR f
+        _, atual = heapq.heappop(fronteira)
         if atual in fechados:        # entrada repetida/antiga na heap
             continue
 
-        # Teste do objetivo ao SELECIONAR o nó (é isto que garante a otimalidade)
+        # Testar o objetivo quando sai da fila, não quando é descoberto.
         if atual in objetivos:
-            caminho = []
-            no = atual
-            while no is not None:
-                caminho.append(no)
-                no = pai[no]
-            caminho.reverse()
+            caminho = _reconstruir(pai, atual)
             return {"sucesso": True, "caminho": caminho,
                     "custo": g[atual], "nos_explorados": explorados}
 
         fechados.add(atual)
         explorados += 1
+        if ordem is not None:
+            ordem.append(atual)
 
         for vizinho, comp in sorted(ambiente.vizinhos(atual).items()):
             if vizinho in fechados:
@@ -149,32 +207,26 @@ def a_estrela(ambiente, origem, objetivo, velocidade=1, heuristica=None):
             if vizinho not in g or novo_g < g[vizinho]:   # caminho melhor encontrado
                 g[vizinho] = novo_g
                 pai[vizinho] = atual
-                heapq.heappush(fronteira, (novo_g + h, vizinho))
+                heapq.heappush(fronteira, (prioridade(novo_g, h), vizinho))
 
     return {"sucesso": False, "caminho": [], "custo": None, "nos_explorados": explorados}
 
+
 def procurar(ambiente, origem, objetivo, velocidade=1,
              algoritmo="astar", heuristica="referencia"):
+    sem_heuristica = {"bfs": bfs, "dfs": dfs, "ucs": custo_uniforme}
+    if algoritmo in sem_heuristica:
+        return sem_heuristica[algoritmo](ambiente, origem, objetivo, velocidade)
 
-    if algoritmo == "bfs":
-        return bfs(ambiente, origem, objetivo, velocidade)
-
-    if algoritmo == "astar":
-        heuristicas = {
-            "referencia": heuristica_referencia,
-            "obstaculos": heuristica_obstaculos,
-            "risco": heuristica_risco
-        }
-
-        if heuristica not in heuristicas:
-            raise ValueError("Heurística desconhecida")
-
-        h = heuristicas[heuristica](
-            ambiente, objetivo, velocidade
-        )
-
-        return a_estrela(
-            ambiente, origem, objetivo, velocidade, h
-        )
-
-    raise ValueError("Algoritmo desconhecido")
+    informadas = {"astar": a_estrela, "gulosa": gulosa}
+    if algoritmo not in informadas:
+        raise ValueError("Algoritmo desconhecido")
+    heuristicas = {
+        "referencia": heuristica_referencia,
+        "obstaculos": heuristica_obstaculos,
+        "risco": heuristica_risco
+    }
+    if heuristica not in heuristicas:
+        raise ValueError("Heurística desconhecida")
+    h = heuristicas[heuristica](ambiente, objetivo, velocidade)
+    return informadas[algoritmo](ambiente, origem, objetivo, velocidade, h)

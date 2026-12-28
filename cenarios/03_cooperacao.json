@@ -339,23 +339,19 @@
   "barreiras": [
     {
       "origem": "C4",
-      "destino": "C5",
-      "ativa": true
+      "destino": "C5"
     },
     {
       "origem": "D2",
-      "destino": "D3",
-      "ativa": false
+      "destino": "D3"
     },
     {
       "origem": "D5",
-      "destino": "E5",
-      "ativa": false
+      "destino": "E5"
     },
     {
       "origem": "B5",
-      "destino": "B6",
-      "ativa": false
+      "destino": "B6"
     }
   ],
   "bens": [
@@ -426,25 +422,11 @@
       "aberta": true
     },
     {
-      "tempo": 3,
-      "tipo": "barreira",
-      "origem": "C4",
-      "destino": "C5",
-      "ativa": false
-    },
-    {
       "tempo": 5,
       "tipo": "porta",
       "origem": "B3",
       "destino": "C3",
       "aberta": false
-    },
-    {
-      "tempo": 8,
-      "tipo": "barreira",
-      "origem": "C4",
-      "destino": "C5",
-      "ativa": true
     },
     {
       "tempo": 12,

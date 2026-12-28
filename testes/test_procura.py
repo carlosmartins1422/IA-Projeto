@@ -1,4 +1,4 @@
-# TESTES DE PROCURA (BFS e A*)
+# TESTES DE PROCURA
 # Correr a partir da pasta do projeto:   python3 -m unittest discover -s testes -v
 
 import heapq
@@ -11,7 +11,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from ambiente import Ambiente
-from procura import bfs, a_estrela, custo_aresta, custo_caminho
+from procura import (bfs, dfs, a_estrela, custo_uniforme, gulosa, procurar,
+                     custo_aresta, custo_caminho, registo_gui)
 from heuristicas import heuristica_referencia
 
 CENARIO_BASICO = os.path.join(os.path.dirname(__file__), "..", "cenarios", "01_basico.json")
@@ -306,6 +307,75 @@ class TestPropriedadesAleatorias(unittest.TestCase):
             self.assertEqual(r["sucesso"], destino in salto)
             if r["sucesso"]:
                 self.assertEqual(len(r["caminho"]) - 1, salto[destino])
+
+
+class TestNovasProcuras(unittest.TestCase):
+    def test_dfs_aprofunda_antes_de_seguir_irmaos(self):
+        a = Ambiente()
+        for u, v in [("S", "Z"), ("S", "A"), ("A", "B"), ("B", "Z"), ("B", "S")]:
+            a.adicionar_ligacao(u, v)
+        self.assertEqual(dfs(a, "S", "Z")["caminho"], ["S", "A", "B", "Z"])
+        self.assertEqual(bfs(a, "S", "Z")["caminho"], ["S", "Z"])
+
+    def test_gulosa_ignora_custo_acumulado(self):
+        a = mapa_atalho()
+        self.assertEqual(custo_uniforme(a, "S", "G")["custo"], 2)
+        for h in ("referencia", "obstaculos", "risco"):
+            r = procurar(a, "S", "G", algoritmo="gulosa", heuristica=h)
+            self.assertEqual(r["caminho"], ["S", "G"])
+            self.assertEqual(r["custo"], 10)
+
+    def test_falha_origem_objetivo_e_multiplos_destinos(self):
+        for algoritmo in (dfs, custo_uniforme, gulosa):
+            with self.subTest(algoritmo=algoritmo.__name__):
+                a = mapa_desconexo()
+                for origem, destino in [("A", "C"), ("X", "B"), ("A", set())]:
+                    r = algoritmo(a, origem, destino)
+                    self.assertFalse(r["sucesso"])
+                    self.assertEqual(r["caminho"], [])
+                    self.assertIsNone(r["custo"])
+                self.assertEqual(algoritmo(a, "A", {"A", "C"})["custo"], 0)
+                self.assertEqual(algoritmo(a, "A", {"B", "C"})["caminho"], ["A", "B"])
+
+    def test_obstaculos_velocidade_e_ordem_na_janela(self):
+        a = mapa_com_porta()
+        a.alterar_porta("A", "B", False)
+        for alg, nome in [("dfs", "DFS"), ("ucs", "UCS"), ("gulosa", "Gulosa")]:
+            registo = []
+            token = registo_gui.set(registo)
+            try:
+                r = procurar(a, "A", "D", 2, alg)
+            finally:
+                registo_gui.reset(token)
+            self.assertEqual(registo, [(nome, "A", ["D"], ["A", "C"])])
+            self.assertEqual(r["nos_explorados"], 2)
+            self.assertEqual(r["custo"], 4)
+        a.adicionar_barreira("A", "C", True)
+        for algoritmo in (dfs, custo_uniforme, gulosa):
+            self.assertFalse(algoritmo(a, "A", "D")["sucesso"])
+            self.assertTrue(algoritmo(a.mapa_voo(), "A", "D")["sucesso"])
+
+    def test_ucs_otimo_e_percursos_validos_em_300_mapas(self):
+        rng = random.Random(42)
+        for _ in range(300):
+            a = mapa_aleatorio(rng)
+            origem, fim, outro = rng.sample(list(a.grafo), 3)
+            objetivos = {fim, outro}
+            v = rng.choice([1, 2, 3])
+            esperado = dijkstra_independente(a, origem, objetivos, v)
+            for algoritmo in (dfs, custo_uniforme, gulosa):
+                r = algoritmo(a, origem, objetivos, v)
+                self.assertEqual(r["sucesso"], esperado is not None)
+                if algoritmo == custo_uniforme:
+                    self.assertEqual(r["custo"], esperado)
+                if r["sucesso"]:
+                    caminho = r["caminho"]
+                    self.assertEqual(caminho[0], origem)
+                    self.assertIn(caminho[-1], objetivos)
+                    self.assertEqual(len(set(caminho)), len(caminho))
+                    for u, w in zip(caminho, caminho[1:]):
+                        self.assertIn(w, a.vizinhos(u))
+                    self.assertEqual(custo_caminho(a, caminho, v), r["custo"])
 
 
 if __name__ == "__main__":
