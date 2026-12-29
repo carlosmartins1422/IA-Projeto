@@ -128,3 +128,5 @@ Temos 2 tipos de perfis nos intrusos:
 34) O explorador prioriza zonas nunca vistas e depois as mais antigas. Desempata pela cobertura por tempo de viagem, dando peso duplo aos nós com bens disponíveis. Se já observar toda a zona acessível, fica a vigiar.
 
 35) Nas estratégias cooperativas, os drones reservam destinos de patrulha e partilham a cobertura prevista. A reserva não conta como observação e é recalculada a cada decisão.
+
+36) Nos quatro perfis, a recarga tem prioridade sobre a perseguição e a interceção, que têm prioridade sobre a patrulha. Ao mudar de tarefa, o drone termina a travessia em curso e descarta a rota anterior.

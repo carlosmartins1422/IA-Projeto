@@ -4,11 +4,61 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from gui.missao_gui import CENARIOS, Missao, criar, disposicao, presentes
+from gui.missao_gui import CENARIOS, Missao, criar, disposicao, presentes, info_drone, nivel_cobertura, nome_agente
 from procura import registo_gui
 
 
 class TestInterface(unittest.TestCase):
+    def test_nomes_intrusos(self):
+        sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
+        self.assertEqual(nome_agente(sim.intrusos["IN1"]), "IN1 - Recolhedor")
+        self.assertEqual(nome_agente(sim.intrusos["IN2"]), "IN2 - Oportunista")
+        sim.intrusos["IN1"].bens_recolhidos.append("BEM1")
+        self.assertEqual(nome_agente(sim.intrusos["IN1"]), "IN1 - Recolhedor")
+
+    def test_escala_cobertura(self):
+        for ultima, nivel in [(None, "Nunca"), (7, "Agora"), (6, "1–3"),
+                              (4, "1–3"), (3, "4–6"),
+                              (1, "4–6"), (0, "7+")]:
+            self.assertEqual(nivel_cobertura(7, ultima), nivel)
+
+    def test_cobertura_ao_recuar(self):
+        m = Missao(CENARIOS / "12_explorador.json", "cooperativa", "astar", "referencia")
+        def cobertura(no):
+            return nivel_cobertura(m.sim.tempo, m.sim.ultima_observacao[no])
+        self.assertEqual(cobertura("B1"), "Agora")
+        self.assertEqual(cobertura("A3"), "Nunca")
+        m.avancar()
+        self.assertEqual(cobertura("B1"), "1–3")
+        self.assertEqual(cobertura("A3"), "Agora")
+        m.recuar()
+        self.assertEqual(cobertura("B1"), "Agora")
+        self.assertEqual(cobertura("A3"), "Nunca")
+
+    def test_destinos_dos_quatro_perfis(self):
+        casos = [
+            ("03_cooperacao", 6, "Regresso ao posto", "C2"),
+            ("10_guarda", 3, "Guarda BEM1", "B1"),
+            ("11_perimetral", 1, "Ronda BEM1", "A3"),
+            ("12_explorador", 4, "Explora", "A2"),
+            ("09_recargas", 1, "A carregar: R1", None),
+        ]
+        for nome, tempo, acao, destino in casos:
+            with self.subTest(cenario=nome):
+                m = Missao(CENARIOS / f"{nome}.json", "cooperativa", "astar", "referencia")
+                for _ in range(tempo):
+                    m.avancar()
+                self.assertEqual(info_drone(m.sim, m.sim.drones["DR1"]), (acao, destino))
+
+    def test_patrulha_interrompida_e_retomada(self):
+        m = Missao(CENARIOS / "12_explorador.json", "cooperativa", "astar", "referencia")
+        for _ in range(23):
+            m.avancar()
+        self.assertEqual(info_drone(m.sim, m.sim.drones["DR1"]), ("Perseguir: IN1", None))
+        m.avancar()
+        m.avancar()
+        self.assertEqual(info_drone(m.sim, m.sim.drones["DR1"]), ("Explora", "B5"))
+
     def test_equivalencia_terminal(self):
         for alg in ("bfs", "dfs", "ucs", "gulosa", "astar"):
             with self.subTest(algoritmo=alg):
@@ -60,18 +110,26 @@ class TestInterface(unittest.TestCase):
 class TestGraficos(unittest.TestCase):
     def test_dimensoes_das_folhas(self):
         from gui.graficos import IMAGENS, ORIENTAVEIS, PASTA, TAMANHOS
+        from agentes import PERFIS_DRONES
         from struct import unpack
-        for pasta, colunas, linhas in [(PASTA, len(IMAGENS), 1), (PASTA / "direcoes", 8, len(ORIENTAVEIS))]:
+        for pasta, colunas, linhas in [(PASTA, len(IMAGENS), 1), (PASTA / "direcoes", 8, len(ORIENTAVEIS)),
+                                        (PASTA / "perfis", 8, len(PERFIS_DRONES))]:
             for n in TAMANHOS:
                 with (pasta / f"{n}.png").open("rb") as ficheiro:
                     cabecalho = ficheiro.read(26)
                 self.assertEqual(unpack(">II", cabecalho[16:24]), (n * colunas, n * linhas))
                 self.assertEqual(cabecalho[25], 6)  # PNG com transparência RGBA
 
+    def test_imagens_dos_quatro_perfis(self):
+        from gui.graficos import imagem_agente
+        sim = Missao(CENARIOS / "14_quatro_perfis.json", "cooperativa", "astar", "referencia").sim
+        self.assertEqual([imagem_agente(sim, f"DR{i}") for i in range(1, 5)],
+                         ["sentinela", "guarda", "perimetral", "explorador"])
+
     def test_estados_dos_agentes(self):
         from gui.graficos import imagem_agente
         sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
-        self.assertEqual(imagem_agente(sim, "DR1"), "drone")
+        self.assertEqual(imagem_agente(sim, "DR1"), "sentinela")
         sim.passo()
         self.assertEqual(imagem_agente(sim, "DR1"), "a_carregar")
         sim.drones["DR1"].estado = "sem_energia"

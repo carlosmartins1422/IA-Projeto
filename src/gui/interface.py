@@ -7,9 +7,9 @@ from time import monotonic
 from configuracao import HEURISTICAS, ALGORITMOS, INFORMADOS
 
 from .mapa_gui import (Mapa, fonte, BG, CARD, MAPA, BORDA, TEXTO, MUTED,
-                      MINT, AZUL, VERMELHO, OURO, CIANO, VERDE, LILAS, cor_agente)
+                      MINT, AZUL, VERMELHO, OURO, CIANO, VERDE, LILAS, cor_agente, CORES_COBERTURA)
 from .graficos import Graficos, imagem_agente
-from .missao_gui import Missao, CENARIOS, cenarios, presentes
+from .missao_gui import Missao, CENARIOS, cenarios, presentes, info_drone, nome_agente
 
 BOTAO = "#20334b"
 SELECAO = "#1b3947"
@@ -181,7 +181,7 @@ class Interface:
         barra = tk.Frame(corpo,bg=MAPA)
         barra.pack(fill="x",padx=12,pady=10)
         texto(barra, "Mapa", 16, TEXTO, True).pack(side="left", padx=(3, 8))
-        for nome,chave in [("Rotas","rotas"),("Alcance","alcance"),("Perigo","perigo"),("Custos","custos")]:
+        for nome,chave in [("Rotas","rotas"),("Alcance","alcance"),("Perigo","perigo"),("Custos","custos"),("Cobertura","cobertura")]:
             var = tk.BooleanVar(value=chave in ("custos","rotas"))
             self.opcoes[chave]=var
             tk.Checkbutton(barra,text=nome,variable=var,bg=MAPA,fg=TEXTO,selectcolor=BOTAO,
@@ -191,6 +191,11 @@ class Interface:
         self.todos.pack(side="right")
         rodape = tk.Frame(corpo,bg=MAPA)
         rodape.pack(side="bottom",fill="x",padx=14,pady=(0,10))
+        self.legenda_cobertura = tk.Frame(rodape,bg=MAPA)
+        self.total_cobertura = texto(self.legenda_cobertura,"",11,TEXTO,True)
+        self.total_cobertura.pack(side="left",padx=(0,12))
+        for nivel, cor in CORES_COBERTURA.items():
+            texto(self.legenda_cobertura,"■ "+(nivel+" passos" if nivel=="7+" else nivel),11,cor,True).pack(side="left",padx=(0,10))
         self.info = texto(rodape,"",12,MUTED)
         self.info.pack(anchor="w",pady=(3,9))
         legenda = tk.Frame(rodape,bg=MAPA)
@@ -244,7 +249,7 @@ class Interface:
         if w<100:
             return
         intrusos = {k:i for k,i in s.intrusos.items() if i.tempo_entrada<=s.tempo}
-        altura = min(68,max(49,(h-70)//max(1,len(s.drones)+len(intrusos))))
+        altura_intruso = min(68, max(49, (h-70-66*len(s.drones))//max(1,len(intrusos))))
         y=0
         def linha(x,y,t,cor=TEXTO,size=12,bold=False,anchor="w"):
             c.create_text(x,y,text=t,fill=cor,font=fonte(size,bold),anchor=anchor)
@@ -254,25 +259,27 @@ class Interface:
             y+=34
             for k,a in grupo.items():
                 dr = k in s.drones
+                altura = 66 if dr else altura_intruso
                 cor = cor_agente(s,k)
                 if k==self.foco:
                     c.create_rectangle(0,y,w,y+altura,fill=SELECAO,outline="")
                 self.linhas.append((y,y+altura,k))
                 c.create_image(23, y+24, image=self.graficos.obter(imagem_agente(s,k), 32))
-                linha(44,y+17,k,cor,13,True)
+                linha(44,y+17,nome_agente(a),cor,13,True)
                 m=s.movimentos.get(k)
                 lugar = f"{m['origem']} → {m['destino']} · {m['tempo_restante']} p." if m else a.posicao
                 if dr:
-                    acao = "Sem energia" if a.estado=="sem_energia" else (a.tarefa or "Sem alvo")
-                    linha(86,y+17,acao[0].upper()+acao[1:],TEXTO,12)
+                    acao, destino = info_drone(s, a)
                     linha(w-14,y+17,lugar,MUTED,11,False,"e")
+                    linha(44,y+35,acao,MUTED)
+                    if destino is not None:
+                        linha(w-14,y+35,f"Destino {destino}",MINT,12,True,"e")
                     carga = max(0,min(1,a.energia_atual/a.energia_max)) if a.energia_max else 0
                     barra = CIANO if a.estado=="a_carregar" else (VERMELHO if carga<.2 else MINT)
-                    c.create_rectangle(44,y+33,w-112,y+38,fill=BORDA,outline="")
-                    c.create_rectangle(44,y+33,44+(w-156)*carga,y+38,fill=barra,outline="")
-                    linha(w-14,y+35,f"{a.energia_atual:g} / {a.energia_max:g}",MUTED,11,True,"e")
+                    c.create_rectangle(44,y+51,w-112,y+56,fill=BORDA,outline="")
+                    c.create_rectangle(44,y+51,44+(w-156)*carga,y+56,fill=barra,outline="")
+                    linha(w-14,y+53,f"{a.energia_atual:g} / {a.energia_max:g}",MUTED,11,True,"e")
                 else:
-                    linha(86,y+17,a.perfil.capitalize(),TEXTO,12)
                     if a.estado == "ativo":
                         linha(w-14,y+17,lugar,MUTED,11,False,"e")
                     rota = s.percursos.get(k)
@@ -344,7 +351,12 @@ class Interface:
                 msg=f"{alg} a partir de {origem}   ·   Números lilás indicam a ordem de expansão de {len(nos)} nós."
             elif self.foco:
                 a=self.missao.sim.agente(self.foco)
-                msg=f"{self.foco}   ·   Alcance de {a.alcance_deteccao} ligações   ·   Velocidade {a.velocidade}   ·   Clica novamente para limpar."
+                nome = nome_agente(a)
+                msg=f"{nome} · Alcance {a.alcance_deteccao} · Velocidade {a.velocidade}"
+                if self.foco in self.missao.sim.drones:
+                    _, destino = info_drone(self.missao.sim, a)
+                    if destino is not None:
+                        msg += f" · Destino de patrulha {destino} (contorno verde)"
             elif self.missao.sim.proposta_barreira:
                 sim = self.missao.sim
                 msg = f"T{sim.proposta_barreira['tempo']} · {sim.texto_proposta()} · Apenas previsão, barreira aberta"
@@ -363,7 +375,15 @@ class Interface:
         self.resize=None
         procura = self.missao.procuras[self.escolha] if self.escolha is not None else None
         self.mapa.rumos = self.missao.rumos
-        self.mapa.desenhar(self.missao.sim,self.foco,{k:v.get() for k,v in self.opcoes.items()},procura)
+        opcoes = {k:v.get() for k,v in self.opcoes.items()}
+        if opcoes["cobertura"]:
+            registo = self.missao.sim.ultima_observacao
+            vistos = sum(t is not None for t in registo.values())
+            self.total_cobertura.configure(text=f"Equipa · {vistos}/{len(registo)} vistos")
+            self.legenda_cobertura.pack(before=self.info,fill="x",pady=(4,2))
+        else:
+            self.legenda_cobertura.pack_forget()
+        self.mapa.desenhar(self.missao.sim,self.foco,opcoes,procura)
         self.informar("")
 
     def atualizar_barra(self):

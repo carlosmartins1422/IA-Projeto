@@ -3,6 +3,8 @@ from pathlib import Path
 import tkinter as tk
 from math import atan2, pi
 
+from agentes import PERFIS_DRONES
+
 PASTA = Path(__file__).resolve().parents[2] / "assets" / "futurista"
 TAMANHOS = (18, 22, 26, 32, 38, 44, 52, 62, 76)
 IMAGENS = (
@@ -27,7 +29,7 @@ def direcao(origem, destino):
 def imagem_agente(sim, ident):
     if ident in sim.drones:
         estado = sim.drones[ident].estado
-        return estado if estado in ("sem_energia", "a_carregar") else "drone"
+        return estado if estado in ("sem_energia", "a_carregar") else sim.drones[ident].perfil
     intruso = sim.intrusos[ident]
     return "com_bem" if intruso.bens_recolhidos else intruso.perfil
 
@@ -42,10 +44,15 @@ class Graficos:
         # Escolhe o maior tamanho que cabe no espaço disponível.
         tamanho = max((n for n in TAMANHOS if n <= limite), default=TAMANHOS[0])
         pasta = PASTA
-        linha, coluna = 0, IMAGENS.index(nome)
-        if nome in ORIENTAVEIS and rumo is not None:
+        if nome in PERFIS_DRONES:
+            pasta = PASTA / "perfis"
+            linha = PERFIS_DRONES.index(nome)
+            coluna = 6 if rumo is None else rumo
+        elif nome in ORIENTAVEIS and rumo is not None:
             pasta = PASTA / "direcoes"
             linha, coluna = ORIENTAVEIS.index(nome), rumo
+        else:
+            linha, coluna = 0, IMAGENS.index(nome)
         chave = (pasta, tamanho, linha, coluna)
         if chave not in self.imagens:
             if (pasta, tamanho) not in self.folhas:

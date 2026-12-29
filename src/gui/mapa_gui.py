@@ -1,10 +1,11 @@
 """Desenho do grafo e dos agentes com Tk Canvas."""
 import tkinter as tk
+from tkinter.font import Font
 from collections import defaultdict
 from math import hypot
 
 from .graficos import direcao, imagem_agente
-from .missao_gui import alcance, perigo, disposicao, grelha, posicoes, presentes
+from .missao_gui import alcance, perigo, disposicao, grelha, posicoes, presentes, info_drone, nivel_cobertura, nome_agente
 
 BG = "#09101c"
 CARD = "#101c2c"
@@ -20,6 +21,15 @@ LARANJA = "#ff9955"
 CIANO = "#54ddff"
 LILAS = "#c4a0ff"
 VERDE = "#76e49e"
+
+
+CORES_COBERTURA = {
+    "Agora": VERDE,
+    "1–3": OURO,
+    "4–6": LARANJA,
+    "7+": "#ff5284",
+    "Nunca": "#8494b0",
+}
 
 
 def fonte(tamanho=13, forte=False, mono=False):
@@ -51,6 +61,7 @@ class Mapa(tk.Canvas):
         self.obstaculos = []
         self.agentes = {}
         self.etiquetas = {}
+        self.fonte_etiqueta = Font(root=self, font=fonte(10, True))
         self.zoom = 1
         self.bind("<ButtonPress-1>", self.iniciar_arrasto)
         self.bind("<B1-Motion>", self.arrastar)
@@ -102,9 +113,9 @@ class Mapa(tk.Canvas):
             return
         px, py = self.canvasx(e.x), self.canvasy(e.y)
         for k, (x, y) in reversed(list(self.agentes.items())):
-            lx, ly = self.etiquetas[k]
+            lx, ly, metade = self.etiquetas[k]
             if ((abs(x-px) <= self.raio and abs(y-py) <= self.raio)
-                    or (abs(lx-px) <= 14 and abs(ly-py) <= 7)):
+                    or (abs(lx-px) <= metade and abs(ly-py) <= 7)):
                 self.selecionar(k)
                 return
         self.selecionar(None)
@@ -116,9 +127,17 @@ class Mapa(tk.Canvas):
                 self.informar(descricao)
                 return
         for no, (x,y) in self.pontos.items():
-            if abs(x-self.canvasx(e.x)) < 27 and abs(y-self.canvasy(e.y)) < 19:
+            if abs(x-px) <= self.tamanho/2 and abs(y-py) <= self.tamanho/2:
                 a = self.sim.ambiente
                 dados = [no]
+                if self.opcoes["cobertura"]:
+                    ultima = self.sim.ultima_observacao[no]
+                    if ultima is None:
+                        dados.append("Nunca observado")
+                    else:
+                        idade = self.sim.tempo - ultima
+                        quando = "agora" if not idade else f"há {idade} passo" + ("s" if idade > 1 else "")
+                        dados.append(f"Observado em T{ultima} ({quando})")
                 dados.extend(f"{k} · valor {b['valor']}" for k,b in a.bens.items()
                              if b["local"] == no and b["disponivel"])
                 for k,r in a.estacoes.items():
@@ -129,7 +148,8 @@ class Mapa(tk.Canvas):
                     dados.append(f"{k} · {estado}")
                 if no in a.saidas:
                     dados.append("Saída")
-                dados.extend(k for k,d in presentes(self.sim).items()
+                dados.extend(nome_agente(d)
+                             for k,d in presentes(self.sim).items()
                              if d.posicao == no and k not in self.sim.movimentos)
                 self.informar("   /   ".join(dados))
                 return
@@ -281,6 +301,9 @@ class Mapa(tk.Canvas):
                 risco.update(perigo(sim,k))
         bens = {b["local"] for b in a.bens.values() if b["disponivel"]}
         postos = {r["local"]:r for r in a.estacoes.values()}
+        destino_patrulha = None
+        if foco in sim.drones and not procura:
+            _, destino_patrulha = info_drone(sim, sim.drones[foco])
         for no,(x,y) in pts.items():
             fundo,borda = "#14263a","#394f69"
             if no in visao:
@@ -293,6 +316,11 @@ class Mapa(tk.Canvas):
             if no in visao or no in risco:
                 caixa(self,x-r-3,y-r-3,2*r+6,2*r+6,fundo,borda,7,width=2)
             self.create_image(x, y, image=obter("piso", self.tamanho))
+            if opcoes["cobertura"]:
+                # Faixa interior para manter visíveis o alcance, o perigo e o destino.
+                nivel = nivel_cobertura(sim.tempo, sim.ultima_observacao[no])
+                caixa(self,x-r+1,y-r+1,2*r-2,2*r-2,"",CORES_COBERTURA[nivel],7,
+                      width=3 if self.compacto else 5,tags="cobertura")
             tipo = None
             if no in a.saidas:
                 tipo = "saida"
@@ -302,6 +330,9 @@ class Mapa(tk.Canvas):
                 tipo = "recarga" if postos[no]["disponivel"] else "avaria"
             if tipo:
                 self.create_image(x, y, image=obter(tipo, self.tamanho*.85))
+            if no == destino_patrulha:
+                caixa(self,x-r-6,y-r-6,2*r+12,2*r+12,"",MINT,8,
+                      width=2,tags="destino_patrulha")
             if not grade:
                 self.rotulo(x,y+r+12,no,TEXTO)
         if procura:
@@ -357,16 +388,24 @@ class Mapa(tk.Canvas):
                     rumo = direcao(pts[u], pts[v])
                 imagem = self.graficos.obter(imagem_agente(sim,k), tamanho, rumo)
                 self.create_image(cx,cy,image=imagem,tags="movel")
-                # O identificador acompanha o agente mesmo em trânsito.
-                lx, ly = cx, cy + imagem.height()/2 + 4
-                if self.compacto and len(ids) == 1:
-                    lx, ly = cx+20, cy+13
-                if ly > self.altura-9 or not self.grade:
-                    lx, ly = cx + r + 14, cy
-                lx = max(15, min(self.largura-15, lx))
-                self.etiquetas[k] = lx, ly
-                caixa(self,lx-14,ly-7,28,14,BG,cor,4,tags="movel")
-                self.rotulo(lx,ly,k,cor,tags="movel")
+                nome = nome_agente(sim.agente(k))
+                metade = max(14, self.fonte_etiqueta.measure(nome)/2 + 5)
+                lx = max(metade+1, min(self.largura-metade-1, cx))
+                # Alternar entre baixo e cima quando dois agentes estão próximos.
+                distancia = imagem.height()/2 + 6
+                if not self.grade:
+                    distancia += 14
+                baixo, cima = cy + distancia, cy - distancia
+                for ly in (baixo, cima, baixo+16, cima-16):
+                    if 8 <= ly <= self.altura-8 and all(
+                        abs(ly-ey) >= 16 or abs(lx-ex) >= metade+em+2
+                        for ex,ey,em in self.etiquetas.values()
+                    ):
+                        break
+                ly = max(8, min(self.altura-8, ly))
+                self.etiquetas[k] = lx, ly, metade
+                caixa(self,lx-metade,ly-7,2*metade,14,BG,cor,4,tags="movel")
+                self.create_text(lx,ly,text=nome,font=self.fonte_etiqueta,fill=cor,tags="movel")
         for posto in sim.ambiente.estacoes.values():
             if not posto["disponivel"]:
                 x, y = pts[posto["local"]]

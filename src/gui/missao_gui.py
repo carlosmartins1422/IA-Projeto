@@ -32,6 +32,55 @@ def presentes(sim):
                             if i.tempo_entrada <= sim.tempo and i.estado == "ativo"}}
 
 
+def nivel_cobertura(tempo, ultima):
+    """Classifica a idade da última observação da equipa, em passos."""
+    if ultima is None:
+        return "Nunca"
+    idade = tempo - ultima
+    if idade == 0:
+        return "Agora"
+    if idade <= 3:
+        return "1–3"
+    if idade <= 6:
+        return "4–6"
+    return "7+"
+
+
+def nome_agente(agente):
+    return f"{agente.id} - {agente.perfil.capitalize()}"
+
+
+def info_drone(sim, drone):
+    """Atividade e destino de patrulha no instante apresentado pela janela."""
+    tarefa = drone.tarefa or ""
+    acao = tarefa[:1].upper() + tarefa[1:]
+    if drone.estado == "sem_energia":
+        return "Sem energia", None
+    if drone.alvo or drone.estado != "disponivel":
+        return acao or drone.estado.replace("_", " ").capitalize(), None
+
+    percurso = sim.percursos.get(drone.id)
+    if drone.perfil == "sentinela":
+        posto = drone.posicao_inicial
+        if percurso and percurso[-1] == posto:
+            return "Regresso ao posto", posto
+        return acao or f"Posto {posto}", None
+
+    destino = drone.destino_patrulha
+    if destino is not None:
+        # A rota perimetral contém a volta inteira. Após cada chegada
+        # interessa o próximo nó da ronda, não o último da lista.
+        if destino == drone.posicao and drone.id not in sim.movimentos:
+            if drone.perfil == "perimetral" and percurso:
+                destino = percurso[0]
+            else:
+                return f"Chegou a {destino}", None
+        return acao.partition(" → ")[0] or "Patrulha", destino
+    if not acao and drone.bem_atribuido:
+        acao = f"Protege {drone.bem_atribuido}"
+    return acao or "A aguardar rota", None
+
+
 def posicoes(sim, pontos):
     """Interpola o progresso dentro de uma aresta sem mover o agente no modelo."""
     pos = {}

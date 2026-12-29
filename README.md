@@ -18,7 +18,9 @@ As opções `--comparar` e `--silencioso` são exclusivas do terminal.
 - Escolhe a configuração e carrega em **Aplicar**. A semente é opcional.
 - **Espaço** inicia ou pausa. **Enter** ou **→** avança. **←** recua. **F11** alterna o ecrã inteiro.
 - Usa a roda para ampliar, arrasta para mover o mapa e clica com o botão direito para repor a vista.
+- No painel **Drones**, a primeira linha mostra o perfil e a posição ou travessia atual. A segunda mostra a tarefa e, quando há uma rota de patrulha, o destino. Seleciona o drone para destacar esse nó a verde no mapa.
 - Seleciona um agente para ver a sua rota e ativa **Alcance** ou **Perigo** para explorar a perceção.
+- Ativa **Cobertura** para ver há quantos passos a equipa observou cada nó. A faixa interior passa de verde a amarelo, laranja e rosa à medida que a observação envelhece. Cinzento indica um nó nunca observado. A legenda conta os nós já vistos pela equipa, mesmo com um drone selecionado. Passa o rato sobre um nó para consultar o instante exato.
 - Passa o rato sobre uma barreira ativa para consultar o drone responsável e o prazo.
 - Em **Procuras**, seleciona uma pesquisa para ver a ordem de expansão dos nós a lilás.
   **Eventos** mostra o registo. **Resultados** apresenta as métricas da missão.
@@ -150,6 +152,31 @@ Dois Perimetrais que tentem iniciar a mesma ronda juntos desfasam a partida.
 Os destinos são recalculados quando as tarefas mudam. A cobertura prevista
 não atualiza o instante de observação. Os percursos podem cruzar-se e os
 alcances podem sobrepor-se quando isso ajuda a vigiar outros nós.
+
+### Os quatro perfis no mesmo mapa
+
+```bash
+python3 src/main.py --gui cenarios/14_quatro_perfis.json cooperativa astar referencia
+```
+
+Ativa **Cobertura** e **Rotas** e desativa **Custos**. Todas as arestas têm
+comprimento 1. Avança com **→** para comparar os drones até T15.
+
+| Drone | Perfil | O que observar |
+|---|---|---|
+| DR1 | Sentinela | Vigia o posto central em D5. |
+| DR2 | Guarda | Regressa a B2 entre visitas aos quatro vizinhos do bem. |
+| DR3 | Perimetral | Contorna o bem em B8 e completa a primeira volta em A7 no T8. |
+| DR4 | Explorador | Parte de E3, atravessa a zona inferior e procura zonas menos observadas. |
+
+O Sentinela tem quatro hélices ciano, o Guarda tem um escudo dourado,
+o Perimetral tem um anel violeta e o Explorador tem asas triangulares verdes.
+Em recarga ou sem energia, o símbolo de estado substitui a imagem do perfil.
+
+Em T15 a equipa já observou os 41 nós. O IN1 entra em C5 em T16. O DR1
+sai do posto, captura o IN1 em T21 e regressa a D5 em T26. Nesse instante
+entra o IN2 em E8. O DR3 interrompe a ronda e captura-o em T30.
+Estes tempos correspondem ao comando acima, sem semente adicional.
 
 ### Barreiras temporárias
 

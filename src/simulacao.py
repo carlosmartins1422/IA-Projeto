@@ -583,15 +583,23 @@ class Simulacao:
         drone.numero_recargas += 1
         self.registo.append((self.tempo, f"{drone.id} iniciou a recarga em {posto}"))
 
-    def _regressar(self, drone):
-        # Recalcula a cada nó, incluindo depois de alterações no mapa.
+    def _cancelar_tarefa_drone(self, drone):
+        """Libertar o drone sem apagar o conhecimento do alvo para o resto da equipa."""
         drone.alvo = None
         drone.destino_patrulha = None
-        rota = self._rota_disponivel(drone, drone.posicao)
+        drone.tarefa = None
         self.bloqueados.discard(drone.id)
+        if isinstance(self.estrategia, CoordenacaoCooperativa):
+            self.estrategia.planos.pop(drone.id, None)
+        # Nunca interromper uma travessia já iniciada.
+        movimento = self.movimentos.get(drone.id)
+        self.percursos[drone.id] = [movimento["destino"]] if movimento else []
+
+    def _regressar(self, drone):
+        # Recalcula a cada nó, incluindo depois de alterações no mapa.
+        self._cancelar_tarefa_drone(drone)
+        rota = self._rota_disponivel(drone, drone.posicao)
         if rota is None or rota[0] > drone.energia_atual:
-            if drone.estado == "a_regressar":
-                self.percursos[drone.id] = []
             drone.estacao_reservada = None
             drone.estado = "aguarda_recarga"
             drone.tarefa = "aguarda estação acessível"
@@ -622,12 +630,9 @@ class Simulacao:
                 if self.ambiente.estacoes[posto]["disponivel"]:
                     continue
                 self._cancelar_reserva(drone)
-            if drone.estado == "a_regressar":
+            # Um drone que já pediu recarga tenta reservar antes de aceitar outro alvo.
+            if drone.estado in ("a_regressar", "aguarda_recarga"):
                 self._regressar(drone)
-            elif drone.estado == "aguarda_recarga":
-                # Se o posto ficou livre, voltar a avaliar a tarefa e a margem.
-                drone.estado = "disponivel"
-                drone.tarefa = None
 
     def _limpar_alvos_invalidos(self):
         if self.estrategia is None:
@@ -635,12 +640,7 @@ class Simulacao:
         for drone in self.drones.values():
             if drone.alvo is None or drone.alvo in self.estrategia.conhecimento:
                 continue
-            drone.alvo = None
-            drone.tarefa = None
-            self.bloqueados.discard(drone.id)
-            # Termina a aresta em curso, mas não segue o resto do plano antigo.
-            movimento = self.movimentos.get(drone.id)
-            self.percursos[drone.id] = [movimento["destino"]] if movimento else []
+            self._cancelar_tarefa_drone(drone)
 
     def _drones_disponiveis_no_no(self):
         return [d for d in self.drones.values()
@@ -998,11 +998,9 @@ class Simulacao:
             self.mostrar_estado()
             
     def _ficar_sem_energia(self, drone, motivo):
-        drone.alvo = None
+        self._cancelar_tarefa_drone(drone)
         drone.estacao_reservada = None
         drone.estado = "sem_energia"
-        self.percursos[drone.id] = []
-        drone.tarefa = None
         self.registo.append((self.tempo, f"{drone.id} ficou sem energia em {drone.posicao} ({motivo})"))
         
     

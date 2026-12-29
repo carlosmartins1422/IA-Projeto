@@ -29,6 +29,23 @@ class TestPatrulhaCooperativa(unittest.TestCase):
     def simular(self):
         return Simulacao(self.a, [self.d1, self.d2], [], estrategia=CoordenacaoCooperativa())
 
+    def test_demonstracao_quatro_perfis(self):
+        s = criar(RAIZ / "cenarios/14_quatro_perfis.json", "cooperativa", "astar", "referencia")
+        s.executar(max_passos=0)
+        trajetos = {k: [] for k in s.drones}
+        for _ in range(15):
+            s.passo()
+            for k, drone in s.drones.items():
+                trajetos[k].append(drone.posicao)
+        self.assertEqual(set(trajetos["DR1"]), {"D5"})
+        self.assertEqual(trajetos["DR2"][1:8:2], ["B2"] * 4)
+        self.assertEqual(set(trajetos["DR2"][:8:2]), {"A2", "B1", "B3", "C2"})
+        self.assertEqual(len(set(trajetos["DR3"][:8])), 8)
+        self.assertNotIn("B8", trajetos["DR3"])
+        self.assertEqual(trajetos["DR3"][7], "A7")
+        self.assertGreater(len(set(trajetos["DR4"])), 8)
+        self.assertNotIn(None, s.ultima_observacao.values())
+
     def test_comparacao_no_mesmo_mapa(self):
         for modo in ("direta", "cooperativa", "barreiras"):
             s = criar(RAIZ / "cenarios/13_patrulha_cooperativa.json", modo, "astar", "referencia")

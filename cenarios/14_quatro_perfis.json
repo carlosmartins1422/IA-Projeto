@@ -1,0 +1,200 @@
+{
+  "_descricao": "Comparar os quatro perfis até T16. O Guarda protege B2, o Perimetral ronda B8, o Sentinela vigia D5 e o Explorador percorre o mapa. A partir de T16 entram dois intrusos em momentos diferentes.",
+  "id": "quatro_perfis",
+  "nivel": "facil",
+  "mapa": {
+    "nos": [
+      "A1", "A2", "A3", "A5", "A7", "A8", "A9",
+      "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9",
+      "C1", "C2", "C3", "C5", "C7", "C8", "C9",
+      "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9",
+      "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9"
+    ],
+    "arestas": [
+      {"origem": "A1", "destino": "A2", "comprimento": 1},
+      {"origem": "A1", "destino": "B1", "comprimento": 1},
+      {"origem": "A2", "destino": "A3", "comprimento": 1},
+      {"origem": "A2", "destino": "B2", "comprimento": 1},
+      {"origem": "A3", "destino": "B3", "comprimento": 1},
+      {"origem": "A5", "destino": "B5", "comprimento": 1},
+      {"origem": "A7", "destino": "A8", "comprimento": 1},
+      {"origem": "A7", "destino": "B7", "comprimento": 1},
+      {"origem": "A8", "destino": "A9", "comprimento": 1},
+      {"origem": "A8", "destino": "B8", "comprimento": 1},
+      {"origem": "A9", "destino": "B9", "comprimento": 1},
+      {"origem": "B1", "destino": "B2", "comprimento": 1},
+      {"origem": "B1", "destino": "C1", "comprimento": 1},
+      {"origem": "B2", "destino": "B3", "comprimento": 1},
+      {"origem": "B2", "destino": "C2", "comprimento": 1},
+      {"origem": "B3", "destino": "B4", "comprimento": 1},
+      {"origem": "B3", "destino": "C3", "comprimento": 1},
+      {"origem": "B4", "destino": "B5", "comprimento": 1},
+      {"origem": "B5", "destino": "B6", "comprimento": 1},
+      {"origem": "B5", "destino": "C5", "comprimento": 1},
+      {"origem": "B6", "destino": "B7", "comprimento": 1},
+      {"origem": "B7", "destino": "B8", "comprimento": 1},
+      {"origem": "B7", "destino": "C7", "comprimento": 1},
+      {"origem": "B8", "destino": "B9", "comprimento": 1},
+      {"origem": "B8", "destino": "C8", "comprimento": 1},
+      {"origem": "B9", "destino": "C9", "comprimento": 1},
+      {"origem": "C1", "destino": "C2", "comprimento": 1},
+      {"origem": "C2", "destino": "C3", "comprimento": 1},
+      {"origem": "C2", "destino": "D2", "comprimento": 1},
+      {"origem": "C5", "destino": "D5", "comprimento": 1},
+      {"origem": "C7", "destino": "C8", "comprimento": 1},
+      {"origem": "C8", "destino": "C9", "comprimento": 1},
+      {"origem": "C8", "destino": "D8", "comprimento": 1},
+      {"origem": "D1", "destino": "D2", "comprimento": 1},
+      {"origem": "D1", "destino": "E1", "comprimento": 1},
+      {"origem": "D2", "destino": "D3", "comprimento": 1},
+      {"origem": "D2", "destino": "E2", "comprimento": 1},
+      {"origem": "D3", "destino": "D4", "comprimento": 1},
+      {"origem": "D3", "destino": "E3", "comprimento": 1},
+      {"origem": "D4", "destino": "D5", "comprimento": 1},
+      {"origem": "D4", "destino": "E4", "comprimento": 1},
+      {"origem": "D5", "destino": "D6", "comprimento": 1},
+      {"origem": "D5", "destino": "E5", "comprimento": 1},
+      {"origem": "D6", "destino": "D7", "comprimento": 1},
+      {"origem": "D6", "destino": "E6", "comprimento": 1},
+      {"origem": "D7", "destino": "D8", "comprimento": 1},
+      {"origem": "D7", "destino": "E7", "comprimento": 1},
+      {"origem": "D8", "destino": "D9", "comprimento": 1},
+      {"origem": "D8", "destino": "E8", "comprimento": 1},
+      {"origem": "D9", "destino": "E9", "comprimento": 1},
+      {"origem": "E1", "destino": "E2", "comprimento": 1},
+      {"origem": "E2", "destino": "E3", "comprimento": 1},
+      {"origem": "E3", "destino": "E4", "comprimento": 1},
+      {"origem": "E4", "destino": "E5", "comprimento": 1},
+      {"origem": "E5", "destino": "E6", "comprimento": 1},
+      {"origem": "E6", "destino": "E7", "comprimento": 1},
+      {"origem": "E7", "destino": "E8", "comprimento": 1},
+      {"origem": "E8", "destino": "E9", "comprimento": 1}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [
+    {
+      "id": "BEM1",
+      "local": "B2",
+      "valor": 100
+    },
+    {
+      "id": "BEM2",
+      "local": "B8",
+      "valor": 100
+    }
+  ],
+  "saidas": [
+    "E1",
+    "E9"
+  ],
+  "recargas": [
+    {
+      "id": "EST1",
+      "local": "D2",
+      "disponivel": true
+    },
+    {
+      "id": "EST2",
+      "local": "D8",
+      "disponivel": true
+    }
+  ],
+  "drones": [
+    {
+      "id": "DR1",
+      "posicao": "D5",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 1,
+      "tarefa": null,
+      "perfil": "sentinela"
+    },
+    {
+      "id": "DR2",
+      "posicao": "B2",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 1,
+      "tarefa": null,
+      "perfil": "guarda",
+      "bem_atribuido": "BEM1",
+      "raio_patrulha": 1
+    },
+    {
+      "id": "DR3",
+      "posicao": "A7",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 1,
+      "tarefa": null,
+      "perfil": "perimetral",
+      "bem_atribuido": "BEM2",
+      "raio_patrulha": 2
+    },
+    {
+      "id": "DR4",
+      "posicao": "E3",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 1,
+      "tarefa": null,
+      "perfil": "explorador"
+    }
+  ],
+  "intrusos": [
+    {
+      "id": "IN1",
+      "posicao": "C5",
+      "perfil": "recolhedor",
+      "velocidade": 1,
+      "tempo_entrada": 16
+    },
+    {
+      "id": "IN2",
+      "posicao": "E8",
+      "perfil": "recolhedor",
+      "velocidade": 1,
+      "tempo_entrada": 26
+    }
+  ],
+  "eventos": [],
+  "parametros": {
+    "passo_tempo": 1,
+    "duracao_maxima": 60,
+    "seed": 1
+  }
+}
