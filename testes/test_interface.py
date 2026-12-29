@@ -9,6 +9,84 @@ from procura import registo_gui
 
 
 class TestInterface(unittest.TestCase):
+    def test_rascunho_intrusos(self):
+        from agentes import Intruso
+        from gui.agentes_gui import novo_intruso, validar_intruso
+        primeiro = dict(novo_intruso(0), posicao="A8")
+        segundo = dict(novo_intruso(1), perfil="oportunista", posicao="H7",
+                       velocidade="1,5", alcance_deteccao="3", tempo_entrada="12")
+        nos = {"A8", "H7"}
+        a, b = [Intruso(**validar_intruso(i, nos)) for i in (primeiro, segundo)]
+        self.assertEqual((a.id, a.perfil, a.tempo_entrada), ("IN1", "recolhedor", 0))
+        self.assertEqual((b.id, b.perfil, b.tempo_entrada), ("IN2", "oportunista", 12))
+        self.assertEqual((b.posicao, b.velocidade, b.alcance_deteccao), ("H7", 1.5, 3))
+
+    def test_campos_invalidos_do_intruso(self):
+        from gui.agentes_gui import novo_intruso, validar_intruso
+        dados = dict(novo_intruso(0), posicao="A1")
+        for chave, valor in [("posicao",""), ("posicao","A2"), ("perfil","guarda"),
+                             ("velocidade",0), ("velocidade","nan"), ("alcance_deteccao",-1),
+                             ("tempo_entrada",""), ("tempo_entrada",-1), ("tempo_entrada","1,5")]:
+            with self.subTest(campo=chave, valor=valor), self.assertRaises(ValueError):
+                validar_intruso({**dados, chave: valor}, {"A1"})
+
+    def test_rascunho_drones(self):
+        from gui.agentes_gui import novo_drone, validar_drone
+        from agentes import Drone, PERFIS_DRONES
+        for indice, perfil in enumerate(PERFIS_DRONES):
+            dados = dict(novo_drone(indice), perfil=perfil, posicao="A1", custo_voo="2,5")
+            resultado = validar_drone(dados, {"A1"})
+            self.assertEqual(resultado["id"], f"DR{indice+1}")
+            self.assertEqual(resultado["custo_voo"], 2.5)
+            self.assertNotIn("bem_atribuido", resultado)
+            if perfil in ("guarda", "perimetral"):
+                self.assertEqual(resultado["raio_patrulha"], 2)
+                resultado["bem_atribuido"] = "BEM1"
+            else:
+                self.assertNotIn("raio_patrulha", resultado)
+            self.assertEqual(Drone(**resultado).perfil, perfil)
+
+    def test_campos_invalidos_do_drone(self):
+        from gui.agentes_gui import novo_drone, validar_drone
+        dados = dict(novo_drone(0), posicao="A1", perfil="perimetral")
+        for chave, valor in [("posicao","B2"), ("perfil","inexistente"), ("velocidade",0),
+                             ("energia_atual",101), ("energia_max",0), ("raio_patrulha",-1),
+                             ("alcance_deteccao","1.5"), ("taxa_recarga",0), ("custo_voo","nan"),
+                             ("consumo_parado",""), ("custo_recarga","inf")]:
+            with self.subTest(campo=chave), self.assertRaises(ValueError):
+                validar_drone({**dados, chave: valor}, {"A1"})
+
+    def test_quantidade_agentes(self):
+        from gui.missao_gui import quantidade_agentes
+        self.assertEqual(quantidade_agentes("1"), 1)
+        self.assertEqual(quantidade_agentes(" 12 "), 12)
+        for valor in ("", "0", "-1", "1.5", "dois"):
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                quantidade_agentes(valor)
+
+    def test_mapas_para_criar_cenario(self):
+        from gui.missao_gui import previsualizar_mapa, grelha
+        for nome, total in [("Médio", 36), ("Grande", 100), ("Livre", 40)]:
+            with self.subTest(mapa=nome):
+                sim = previsualizar_mapa(nome)
+                a = sim.ambiente
+                self.assertEqual(len(a.grafo), total)
+                self.assertEqual(grelha(a), nome != "Livre")
+                self.assertFalse(sim.drones or sim.intrusos or sim.eventos)
+                self.assertFalse(a.bens or a.saidas or a.estacoes)
+                obstaculos = {"Médio": (6, 4), "Grande": (4, 4), "Livre": (4, 4)}
+                self.assertEqual((len(a.portas), len(a.barreiras)), obstaculos[nome])
+                # Mesmo com as portas inicialmente fechadas, há acesso a todo o mapa.
+                pendentes = [next(iter(a.grafo))]
+                vistos = set()
+                while pendentes:
+                    no = pendentes.pop()
+                    if no not in vistos:
+                        vistos.add(no)
+                        pendentes.extend(a.vizinhos(no))
+                self.assertEqual(vistos, set(a.grafo))
+
+
     def test_nomes_intrusos(self):
         sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
         self.assertEqual(nome_agente(sim.intrusos["IN1"]), "IN1 - Recolhedor")

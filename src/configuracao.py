@@ -25,4 +25,6 @@ def nome_procura(algoritmo, heuristica):
 
 def criar(caminho, modo, algoritmo, heuristica, semente=None):
     estrategia = ESTRATEGIAS[modo](algoritmo, heuristica)
+    if isinstance(caminho, dict):
+        return Simulacao.de_dados(caminho, estrategia=estrategia, semente=semente)
     return Simulacao.carregar(caminho, estrategia=estrategia, semente=semente)

@@ -324,11 +324,14 @@ class Simulacao:
         # semente=None: o cenário tal como está no JSON (comportamento de sempre).
         # semente=N:    cada intruso entra por um ponto e num instante sorteados
         #               (mesma semente -> mesma situação; ver sortear_entradas).
-        ambiente = Ambiente.carregar_json(caminho)
-
         with open(caminho, encoding="utf-8") as ficheiro:
             dados = json.load(ficheiro)
+        return cls.de_dados(dados, estrategia, semente)
 
+    @classmethod
+    def de_dados(cls, dados, estrategia=None, semente=None):
+        """Usa a mesma construção para ficheiros e cenários em memória."""
+        ambiente = Ambiente.de_dados(dados)
         drones = [
             Drone(
                 id=d["id"], posicao=d["posicao"], velocidade=d["velocidade"],

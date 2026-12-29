@@ -184,6 +184,8 @@ class Mapa(tk.Canvas):
         if not grade:
             # Distribuir os nós pela janela sem depender das unidades do JSON.
             colunas, linhas = len(set(xs)), len(set(ys))
+            if colunas >= 8 and linhas >= 6:
+                mx, my, margem = 52, 30, 52
             layout = {no: ((x-x0) / (nx or 1) * (colunas-1),
                            (y-y0) / (ny or 1) * (linhas-1))
                       for no, (x, y) in layout.items()}
@@ -270,6 +272,9 @@ class Mapa(tk.Canvas):
                             cx += distancia
                         else:
                             cy += distancia
+                    elif not grade and colunas >= 8 and x == X:
+                        # O nome do nó superior ocupa o centro da ligação vertical.
+                        cx += 21
                     self.create_oval(cx-8,cy-8,cx+8,cy+8,fill=MAPA,outline="")
                     self.rotulo(cx,cy,str(comprimento),cor)
 
@@ -394,7 +399,7 @@ class Mapa(tk.Canvas):
                 # Alternar entre baixo e cima quando dois agentes estão próximos.
                 distancia = imagem.height()/2 + 6
                 if not self.grade:
-                    distancia += 14
+                    distancia = r + 26
                 baixo, cima = cy + distancia, cy - distancia
                 for ly in (baixo, cima, baixo+16, cima-16):
                     if 8 <= ly <= self.altura-8 and all(

@@ -26,7 +26,14 @@ PLANO ATUAL DE DESENVOLVIMENTO
     [X] 05.9. Apresentar um mapa de calor da cobertura.
     [X] 05.10. Criar um cenário de demonstração dos quatro perfis.
     [X] 05.11. Criar imagens distintas para os drones sentinela, guarda, perimetral e explorador.
-[ ] 06. Criar um editor de cenários com validação, gravação e carregamento de JSON.
+[X] 06. Criar cenários a partir de mapas predefinidos.
+    [X] 06.1. Adicionar o botão Criar cenário e escolher entre três mapas.
+    [X] 06.2. Escolher as quantidades de drones e intrusos.
+    [X] 06.3. Configurar cada drone.
+    [X] 06.4. Configurar cada intruso.
+    [X] 06.5. Escolher os bens, saídas e recargas e atribuir os bens aos Guardas e Perimetrais.
+    [X] 06.6. Confirmar a configuração e iniciar a simulação.
+    [X] 06.7. Guardar o cenário em JSON.
 [ ] 07. Implementar Weighted A*.
 [ ] 08. Rever os cenários existentes. Prolongar 01, preservar 02, descrever 03, reformular 04, manter 05, corrigir as vagas de 06, distinguir os perfis em 07, rever 08 e manter 09.
 [ ] 09. Diversificar os mapas e criar cenários para testar as funcionalidades novas.

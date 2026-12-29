@@ -1,13 +1,90 @@
 """Ligação entre a simulação original e a apresentação, sem dependências gráficas."""
 from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import re
+import json
 
+from ambiente import Ambiente
 from configuracao import criar
 from procura import custo_aresta, registo_gui
 from coordenacao import saltos_ate
+from simulacao import Simulacao
 
 CENARIOS = Path(__file__).resolve().parents[2] / "cenarios"
+
+
+MAPAS_CRIACAO = {
+    "Médio": CENARIOS / "02_dinamico.json",
+    "Grande": CENARIOS.parent / "assets" / "mapas" / "grande.json",
+    "Livre": CENARIOS.parent / "assets" / "mapas" / "livre.json",
+}
+
+
+def quantidade_agentes(valor):
+    """Cada grupo da missão precisa de pelo menos um agente."""
+    valor = valor.strip()
+    if not valor.isdecimal() or int(valor) < 1:
+        raise ValueError("Usa um inteiro a partir de 1.")
+    return int(valor)
+
+
+def base_mapa(nome):
+    """Importa apenas a estrutura e os obstáculos do mapa escolhido."""
+    with MAPAS_CRIACAO[nome].open(encoding="utf-8") as ficheiro:
+        origem = json.load(ficheiro)
+    return {chave: origem[chave] for chave in ("mapa", "portas", "barreiras")}
+
+
+def previsualizar_mapa(nome):
+    dados = dict(base_mapa(nome), bens=[], saidas=[], recargas=[])
+    return Simulacao(Ambiente.de_dados(dados), [], [], perseguicao=False)
+
+
+def cenario_personalizado(nome, drones, intrusos, elementos):
+    """Isola os dados iniciais da missão das edições posteriores do rascunho."""
+    dados = base_mapa(nome)
+    ultima_entrada = max(i["tempo_entrada"] for i in intrusos)
+    dados.update(
+        id="personalizado", drones=elementos.validar(drones), intrusos=deepcopy(intrusos),
+        bens=deepcopy(list(elementos.bens.values())), saidas=list(elementos.saidas),
+        recargas=deepcopy(list(elementos.recargas.values())), eventos=[],
+        parametros={"duracao_maxima": ultima_entrada + 100},
+    )
+    return dados
+
+
+def caminho_personalizado(nome):
+    """Aceita só um nome de ficheiro dentro da pasta de cenários pessoais."""
+    nome = nome.strip()
+    if nome.lower().endswith(".json"):
+        nome = nome[:-5].strip()
+    if not re.fullmatch(r"[\w-][\w .-]*", nome) or nome.endswith("."):
+        raise ValueError("Usa letras, números, espaços, hífen ou sublinhado, sem indicar pastas.")
+    return CENARIOS / "personalizados" / f"{nome}.json"
+
+
+def guardar_cenario(dados, nome, substituir=False):
+    destino = caminho_personalizado(nome)
+    conteudo = json.dumps(dict(dados, id=destino.stem), ensure_ascii=False,
+                          indent=2, allow_nan=False) + "\n"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    # Só publicar o ficheiro depois de a escrita terminar.
+    with TemporaryDirectory(dir=destino.parent) as pasta:
+        temporario = Path(pasta) / "cenario.tmp"
+        temporario.write_text(conteudo, encoding="utf-8")
+        if substituir:
+            temporario.replace(destino)
+        else:
+            destino.hardlink_to(temporario)  # Falha se já existir, sem o substituir.
+    return destino
+
+
+def nome_cenario(caminho):
+    if caminho.parent == CENARIOS / "personalizados":
+        return "Meu · " + caminho.stem
+    nome = caminho.stem.replace("_", " ").replace("dinamicoArestasValor1", "arestas unitárias")
+    return nome if caminho.parent == CENARIOS else "Exp. · " + nome
 
 
 def cenarios():

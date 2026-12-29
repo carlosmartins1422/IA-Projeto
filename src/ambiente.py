@@ -244,6 +244,11 @@ class Ambiente:
         with open(caminho, "r", encoding="utf-8") as ficheiro:
             dados = json.load(ficheiro)
 
+        return cls.de_dados(dados)
+
+    @classmethod
+    def de_dados(cls, dados):
+        """Constrói um ambiente novo a partir da estrutura de um cenário."""
         ambiente = cls()
 
         # Localizações

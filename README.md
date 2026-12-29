@@ -15,6 +15,16 @@ e estilo Futurista 2D. Para comparar com o terminal, indica a mesma estratégia 
 dois comandos. O terminal usa a estratégia direta por predefinição.
 As opções `--comparar` e `--silencioso` são exclusivas do terminal.
 
+- **Criar cenário** pausa a missão. Escolhe o mapa Médio (6×6), Grande (10×10) ou Livre (grafo irregular de 40 nós) e indica a quantidade de drones e intrusos (mínimo de um por grupo).
+- Em **Configurar drones**, escolhe o perfil e clica no nó inicial ou seleciona-o na lista. Ajusta a velocidade, o alcance, a bateria e, para Guardas e Perimetrais, o raio de patrulha. **Avançado** permite alterar consumos, taxa de recarga e custos.
+- Depois do último drone, escolhe **Configurar intrusos**. Define o perfil, a posição, a velocidade, o alcance e o instante de entrada de cada intruso. O instante 0 corresponde ao início da missão. A pré-visualização mostra todos os pontos de entrada, incluindo os de intrusos que chegam mais tarde.
+- Usa **Próximo drone**, **Próximo intruso** e **Voltar** para rever os agentes. **Guardar rascunho** mantém a configuração em memória até fechares a aplicação. **Cancelar** preserva o rascunho anterior.
+- Após o último intruso, usa **Configurar mapa**. Seleciona **Bem**, **Saída**, **Recarga** ou **Remover** e clica num nó. Para alterar um valor, escreve o novo montante e volta a clicar no bem com **Bem** selecionado. Cada nó admite um elemento e pode também ter agentes.
+- Coloca pelo menos um bem e uma saída. As recargas são opcionais. Em **Atribuições**, escolhe cada Guarda e Perimetral e indica o bem a proteger. Vários drones podem proteger o mesmo bem. Se o removeres, terás de voltar a escolher um bem para esses drones.
+- Em **Rever cenário**, confirma o mapa, os agentes, as atribuições e a estratégia. **Voltar** permite corrigir a configuração. **Iniciar simulação** abre a missão em T0 e começa a reprodução automática. O limite é de 100 passos após a última entrada prevista.
+- Para guardar em disco, escreve um nome em **Rever cenário** e clica em **Guardar JSON**. Por exemplo, `patrulha_norte` cria `cenarios/personalizados/patrulha_norte.json`. Se já existir, podes confirmar ou cancelar a substituição. O ficheiro fica disponível como **Meu · patrulha_norte**, mesmo depois de fechares a aplicação.
+- O JSON contém o mapa completo, os elementos e os agentes na configuração inicial. Escolhe a estratégia e a procura ao executar. Deixa a semente vazia para manter as entradas definidas. No terminal, usa por exemplo `python3 src/main.py cenarios/personalizados/patrulha_norte.json cooperativa astar referencia`.
+- O cenário **Personalizado** fica disponível na lista até fechares a aplicação ou iniciares outro cenário personalizado. O arranque pelo criador limpa a semente para respeitar as posições e os tempos escolhidos. Podes mudar a estratégia ou a procura e carregar em **Aplicar** para repetir a experiência.
 - Escolhe a configuração e carrega em **Aplicar**. A semente é opcional.
 - **Espaço** inicia ou pausa. **Enter** ou **→** avança. **←** recua. **F11** alterna o ecrã inteiro.
 - Usa a roda para ampliar, arrasta para mover o mapa e clica com o botão direito para repor a vista.
