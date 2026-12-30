@@ -165,6 +165,27 @@ def a_estrela(ambiente, origem, objetivo, velocidade=1, heuristica=None):
                                 heuristica, lambda g, h: g + h)
 
 
+PESO_PADRAO = 1.5
+
+
+def validar_peso(peso):
+    try:
+        valor = float(str(peso).replace(",", "."))
+    except ValueError:
+        raise ValueError("O peso do Weighted A* deve ser um número.") from None
+    if not math.isfinite(valor) or valor < 1:
+        raise ValueError("O peso do Weighted A* deve ser finito e pelo menos 1.")
+    return valor
+
+
+def weighted_astar(ambiente, origem, objetivo, velocidade=1, heuristica=None, peso=PESO_PADRAO):
+    """Só a prioridade pondera h. O custo devolvido continua a ser o tempo real."""
+    peso = validar_peso(peso)
+    return _procura_prioritaria(ambiente, origem, objetivo, velocidade,
+                                f"Weighted A* (w={peso:g})", heuristica,
+                                lambda g, h: g + peso * h)
+
+
 def _procura_prioritaria(ambiente, origem, objetivo, velocidade, nome, heuristica, prioridade):
     objetivos = {objetivo} if isinstance(objetivo, str) else set(objetivo)
     ordem = _observar(nome, origem, objetivos)
@@ -213,12 +234,12 @@ def _procura_prioritaria(ambiente, origem, objetivo, velocidade, nome, heuristic
 
 
 def procurar(ambiente, origem, objetivo, velocidade=1,
-             algoritmo="astar", heuristica="referencia"):
+             algoritmo="astar", heuristica="referencia", peso=PESO_PADRAO):
     sem_heuristica = {"bfs": bfs, "dfs": dfs, "ucs": custo_uniforme}
     if algoritmo in sem_heuristica:
         return sem_heuristica[algoritmo](ambiente, origem, objetivo, velocidade)
 
-    informadas = {"astar": a_estrela, "gulosa": gulosa}
+    informadas = {"astar": a_estrela, "gulosa": gulosa, "wastar": weighted_astar}
     if algoritmo not in informadas:
         raise ValueError("Algoritmo desconhecido")
     heuristicas = {
@@ -229,4 +250,6 @@ def procurar(ambiente, origem, objetivo, velocidade=1,
     if heuristica not in heuristicas:
         raise ValueError("Heurística desconhecida")
     h = heuristicas[heuristica](ambiente, objetivo, velocidade)
+    if algoritmo == "wastar":
+        return weighted_astar(ambiente, origem, objetivo, velocidade, h, peso)
     return informadas[algoritmo](ambiente, origem, objetivo, velocidade, h)

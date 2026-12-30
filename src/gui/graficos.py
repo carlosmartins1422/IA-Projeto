@@ -18,6 +18,7 @@ IMAGENS = (
 
 # Cada linha tem oito vistas, da direita em sentido horário.
 ORIENTAVEIS = ("drone", "recolhedor", "oportunista", "com_bem")
+VISTAS_INTRUSOS = ("ambicioso", "apressado", "ambicioso_com_bem", "apressado_com_bem")
 
 
 def direcao(origem, destino):
@@ -31,6 +32,8 @@ def imagem_agente(sim, ident):
         estado = sim.drones[ident].estado
         return estado if estado in ("sem_energia", "a_carregar") else sim.drones[ident].perfil
     intruso = sim.intrusos[ident]
+    if intruso.perfil in VISTAS_INTRUSOS and intruso.bens_recolhidos:
+        return intruso.perfil + "_com_bem"
     return "com_bem" if intruso.bens_recolhidos else intruso.perfil
 
 
@@ -48,6 +51,10 @@ class Graficos:
             pasta = PASTA / "perfis"
             linha = PERFIS_DRONES.index(nome)
             coluna = 6 if rumo is None else rumo
+        elif nome in VISTAS_INTRUSOS:
+            pasta = PASTA / "intrusos"
+            linha = VISTAS_INTRUSOS.index(nome)
+            coluna = 2 if rumo is None else rumo  # vista de frente no editor e no painel
         elif nome in ORIENTAVEIS and rumo is not None:
             pasta = PASTA / "direcoes"
             linha, coluna = ORIENTAVEIS.index(nome), rumo

@@ -1,4 +1,5 @@
 import argparse
+from procura import PESO_PADRAO, validar_peso
 from configuracao import (criar, ESTRATEGIAS, HEURISTICAS, ALGORITMOS, INFORMADOS,
                           combinacoes_procura, nome_procura)
 
@@ -37,16 +38,16 @@ def mostrar_resultados(r):
     print("\n\n")
 
 
-def comparar(caminho, semente=None):
-    print(f"{'estratégia':<12}{'procura':<20}{'capt':>5}{'fug':>5}{'t':>5}"
+def comparar(caminho, semente=None, peso=PESO_PADRAO):
+    print(f"{'estratégia':<12}{'procura':<34}{'capt':>5}{'fug':>5}{'t':>5}"
           f"{'custo':>8}{'drones':>8}{'pesq':>6}{'nós':>6}{'ms':>8}")
     for modo in ESTRATEGIAS:
         for algoritmo, heuristica in combinacoes_procura():
-            sim = criar(caminho, modo, algoritmo, heuristica, semente)
+            sim = criar(caminho, modo, algoritmo, heuristica, semente, peso)
             sim.executar()
             r = sim.resultados()
-            nome = nome_procura(algoritmo, heuristica)
-            print(f"{modo:<12}{nome:<20}{r['capturados']:>5}{r['fugidos']:>5}"
+            nome = nome_procura(algoritmo, heuristica, peso)
+            print(f"{modo:<12}{nome:<34}{r['capturados']:>5}{r['fugidos']:>5}"
                   f"{r['duracao']:>5}{r['custo_total']:>8.1f}{r['drones_usados']:>8}"
                   f"{r['pesquisas']:>6}{r['nos_explorados']:>6}"
                   f"{r['tempo_pesquisa_ms']:>8.2f}")
@@ -62,7 +63,12 @@ def main():
     p.add_argument("--silencioso", action="store_true", help="sem mapa nem pausas")
     p.add_argument("--comparar", action="store_true", help="corre todas as combinações")
     p.add_argument("--semente", type=int, default=None, help="sorteia onde e quando entram os intrusos (repetível)")# o help serve para documentar o argumento na linha de comando
+    p.add_argument("--peso", default=PESO_PADRAO, help="peso do Weighted A* (mínimo 1, padrão 1.5)")
     args = p.parse_args()
+    try:
+        args.peso = validar_peso(args.peso)
+    except ValueError as erro:
+        p.error(str(erro))
 
     if args.gui:
         if args.silencioso or args.comparar:
@@ -75,19 +81,21 @@ def main():
         from gui.interface import abrir
         try:
             abrir(args.cenario, args.modo or "cooperativa", args.algoritmo,
-                  args.heuristica, args.semente)
+                  args.heuristica, args.semente, args.peso)
         except (OSError, ValueError, tk.TclError) as erro:
             p.error(f"Não foi possível abrir a interface gráfica. {erro}")
         return
 
     if args.comparar:
-        comparar(args.cenario, args.semente)
+        comparar(args.cenario, args.semente, args.peso)
         return
 
     args.modo = args.modo or "direta"
-    sim = criar(args.cenario, args.modo, args.algoritmo, args.heuristica, args.semente)
+    sim = criar(args.cenario, args.modo, args.algoritmo, args.heuristica, args.semente, args.peso)
     print("Estratégia:", args.modo)
-    print("Algoritmo:", args.algoritmo)
+    print("Algoritmo:", ALGORITMOS[args.algoritmo])
+    if args.algoritmo == "wastar":
+        print("Peso:", args.peso)
     print("Heurística:", args.heuristica if args.algoritmo in INFORMADOS else "Nenhuma")
 
     sim.executar(mostrar=not args.silencioso)

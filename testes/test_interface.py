@@ -138,7 +138,7 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(info_drone(m.sim, m.sim.drones["DR1"]), ("Explora", "B5"))
 
     def test_equivalencia_terminal(self):
-        for alg in ("bfs", "dfs", "ucs", "gulosa", "astar"):
+        for alg in ("bfs", "dfs", "ucs", "gulosa", "astar", "wastar"):
             with self.subTest(algoritmo=alg):
                 args = CENARIOS / "03_cooperacao.json", "cooperativa", alg, "risco", 4
                 terminal = criar(*args)
@@ -187,16 +187,27 @@ class TestInterface(unittest.TestCase):
 
 class TestGraficos(unittest.TestCase):
     def test_dimensoes_das_folhas(self):
-        from gui.graficos import IMAGENS, ORIENTAVEIS, PASTA, TAMANHOS
+        from gui.graficos import IMAGENS, ORIENTAVEIS, PASTA, TAMANHOS, VISTAS_INTRUSOS
         from agentes import PERFIS_DRONES
         from struct import unpack
         for pasta, colunas, linhas in [(PASTA, len(IMAGENS), 1), (PASTA / "direcoes", 8, len(ORIENTAVEIS)),
+                                        (PASTA / "intrusos", 8, len(VISTAS_INTRUSOS)),
                                         (PASTA / "perfis", 8, len(PERFIS_DRONES))]:
             for n in TAMANHOS:
                 with (pasta / f"{n}.png").open("rb") as ficheiro:
                     cabecalho = ficheiro.read(26)
                 self.assertEqual(unpack(">II", cabecalho[16:24]), (n * colunas, n * linhas))
                 self.assertEqual(cabecalho[25], 6)  # PNG com transparência RGBA
+
+    def test_intrusos_mantem_perfil_apos_recolha(self):
+        from gui.graficos import imagem_agente, VISTAS_INTRUSOS
+        sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
+        for ident, perfil in (("IN1", "ambicioso"), ("IN2", "apressado")):
+            sim.intrusos[ident].perfil = perfil
+            self.assertEqual(imagem_agente(sim, ident), perfil)
+            sim.intrusos[ident].bens_recolhidos.append("BEM1")
+            self.assertEqual(imagem_agente(sim, ident), perfil + "_com_bem")
+            self.assertIn(imagem_agente(sim, ident), VISTAS_INTRUSOS)
 
     def test_imagens_dos_quatro_perfis(self):
         from gui.graficos import imagem_agente
@@ -251,7 +262,7 @@ class TestIntegracao(unittest.TestCase):
                 "bfs", "risco", "--semente", "0"]
         with patch.dict(sys.modules, {"tkinter": Mock(), "gui.interface": gui}), patch.object(sys, "argv", argv):
             main.main()
-        gui.abrir.assert_called_once_with(argv[2], "direta", "bfs", "risco", 0)
+        gui.abrir.assert_called_once_with(argv[2], "direta", "bfs", "risco", 0, 1.5)
 
     def test_terminal_sem_tkinter(self):
         from contextlib import redirect_stdout

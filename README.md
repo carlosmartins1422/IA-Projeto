@@ -1,5 +1,15 @@
 # OmniGuard — Inteligência Artificial 2026/27
 
+## Relatório
+
+O [modelo em LaTeX](relatorio/Modelo_Relatorio_OmniGuard.tex) é autónomo e inclui a avaliação pelos pares, as hipóteses e as declarações individuais de utilização de IA. Consulta a [pré-visualização em PDF](relatorio/Modelo_Relatorio_OmniGuard.pdf).
+
+Preenche os dados do grupo no início do ficheiro e substitui os campos assinalados por `\campo` e `\guia`. Para compilar a partir da raiz do projeto, usa o seguinte comando.
+
+```bash
+latexmk -pdf -cd relatorio/Modelo_Relatorio_OmniGuard.tex
+```
+
 ## Interface gráfica
 
 Na raiz do projeto, usa Python 3 com Tkinter e um ambiente gráfico.
@@ -56,6 +66,17 @@ O eixo x cresce para a direita e o eixo y para baixo. Indica um par de números
 distinto para cada nó. As coordenadas têm prioridade sobre nomes como A1 ou B2.
 Sem este campo, a janela usa a grelha ou distribui as salas por linhas.
 Só as arestas definem as ligações e os custos. O cenário 01 mostra um exemplo completo.
+
+### Perfis dos intrusos
+
+No criador de cenários ou no campo `perfil` de cada intruso no JSON, escolhe entre:
+
+- `recolhedor` procura o melhor valor por passo e recolhe até dois bens.
+- `oportunista` evita drones, procura um bem e pode desistir se detetar perigo próximo.
+- `ambicioso` procura o bem acessível mais valioso, até três bens. Em empate prefere o que demora menos tempo a alcançar.
+- `apressado` escolhe um único bem que minimize a soma dos tempos até ao bem e daí até à saída acessível mais próxima.
+
+O Ambicioso e o Apressado ignoram os drones e só recolhem o bem escolhido. Usam A* com a velocidade do intruso e voltam a planear após a recolha.
 
 ### Perfis dos drones
 
@@ -275,7 +296,7 @@ registo e dos resultados da missão. Útil para demonstrar o sistema e perceber 
 acontece em cada instante.
 
 Os argumentos são: `cenário`, `modo` (`direta`, `cooperativa` ou `barreiras`), `algoritmo`
-(`bfs`, `dfs`, `ucs`, `gulosa` ou `astar`) e `heurística` (`referencia`, `obstaculos` ou `risco`).
+(`bfs`, `dfs`, `ucs`, `gulosa`, `astar` ou `wastar`) e `heurística` (`referencia`, `obstaculos` ou `risco`).
 Sem argumentos corre `cenarios/02_dinamico.json direta astar referencia`.
 
 ### Algoritmos de procura dos drones
@@ -287,6 +308,15 @@ Sem argumentos corre `cenarios/02_dinamico.json direta astar referencia`.
 | `ucs` | Menor custo acumulado em passos | Não |
 | `gulosa` | Menor estimativa até ao objetivo | Sim |
 | `astar` | Menor soma de custo acumulado e estimativa | Sim |
+| `wastar` | Weighted A* com prioridade `g + w × h` | Sim |
+
+No **Weighted A\***, o peso inicial é 1,5. Altera **Peso** na janela ou usa
+`--peso 2` no terminal. O peso tem de ser finito e pelo menos 1. Com 1 obténs
+o A* habitual. Um peso maior pode reduzir as expansões e aumentar o custo
+do caminho. A duração continua a ser a soma dos tempos reais das arestas.
+Por exemplo, se o caminho direto custa 6 e o desvio custa 1 + 4, o A* com
+estimativa exata prefere o desvio. Com peso 1,5, a prioridade do nó intermédio
+passa a 1 + 1,5 × 4 = 7 e a procura escolhe o caminho direto de custo 6.
 
 O algoritmo escolhido calcula os percursos dos drones para perseguir e intercetar.
 O custo de cada aresta é o comprimento dividido pela velocidade, arredondado
@@ -298,10 +328,11 @@ continuam a usar A*. O regresso à recarga minimiza o consumo de energia.
 python3 src/main.py --gui cenarios/08_barreiras.json barreiras dfs
 python3 src/main.py --gui cenarios/08_barreiras.json barreiras ucs
 python3 src/main.py --gui cenarios/08_barreiras.json barreiras gulosa referencia
+python3 src/main.py --gui cenarios/02_dinamico.json cooperativa wastar referencia --peso 1.5
 ```
 
 Em **Procuras**, seleciona uma pesquisa para ver a ordem de expansão.
-O comando `--comparar` executa nove configurações por estratégia, uma por
+O comando `--comparar` executa doze configurações por estratégia, uma por
 algoritmo sem heurística e três por algoritmo informado.
 
 Opções úteis:
@@ -358,7 +389,7 @@ Corre os testes automáticos do motor e da apresentação sem abrir a janela.
 1. Um **grafo** para o edifício, com portas/barreiras, bens, saídas e recargas.
 2. Um **simulador por passos temporais**, com drones e intrusos de velocidades/custos distintos,
    deteção, recolha de bens, captura, fuga e replaneamento quando o mapa muda.
-3. **BFS, DFS e custo uniforme** como procuras não informadas e **gulosa** e **A\*** como procuras informadas.
+3. **BFS, DFS e custo uniforme** como procuras não informadas e **gulosa**, **A\*** e **Weighted A\*** como procuras informadas.
 4. **Duas heurísticas desenvolvidas pelo grupo** para apoiar a procura e testar o seu impacto.
 5. Uma estratégia de **perseguição simples** e outra de **coordenação original** entre drones.
 6. **Dois perfis de intrusos** (por exemplo: prioriza bens vs. prioriza fuga).

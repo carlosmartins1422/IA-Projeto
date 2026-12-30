@@ -5,6 +5,7 @@ from pathlib import Path
 from copy import deepcopy
 from time import monotonic
 
+from procura import PESO_PADRAO, validar_peso
 from configuracao import HEURISTICAS, ALGORITMOS, INFORMADOS
 
 from .mapa_gui import (Mapa, fonte, BG, CARD, MAPA, BORDA, TEXTO, MUTED,
@@ -37,7 +38,7 @@ def botao(pai, nome, acao, principal=False, largura=0):
 
 
 class Interface:
-    def __init__(self, raiz, caminho, modo, algoritmo, heuristica, semente):
+    def __init__(self, raiz, caminho, modo, algoritmo, heuristica, semente, peso=PESO_PADRAO):
         self.raiz = raiz
         raiz.title("OmniGuard  ·  Simulação de interceção")
         raiz.configure(bg=BG)
@@ -61,7 +62,7 @@ class Interface:
         self.graficos = Graficos(raiz)
         self.estilo()
         self.cabecalho()
-        self.configuracao(caminho, modo, algoritmo, heuristica, semente)
+        self.configuracao(caminho, modo, algoritmo, heuristica, semente, peso)
         self.controlos()
         corpo = tk.Frame(raiz,bg=BG)
         corpo.pack(fill="both",expand=True,padx=16,pady=(0,10))
@@ -80,7 +81,7 @@ class Interface:
         raiz.bind("<minus>", lambda e: self.tecla(e, lambda: self.mapa.ampliar(0.8)))
         raiz.bind("<Home>", lambda e: self.tecla(e, self.mapa.repor))
         raiz.protocol("WM_DELETE_WINDOW", raiz.destroy)
-        self.nova((caminho, modo, algoritmo, heuristica, self.semente.get()))
+        self.nova((caminho, modo, algoritmo, heuristica, self.semente.get(), peso))
         self.raiz.focus_set()
 
     def tecla(self,e,acao):
@@ -116,7 +117,7 @@ class Interface:
         self.metricas = texto(topo,"",12,MUTED,True)
         self.metricas.pack(side="right",padx=16)
 
-    def configuracao(self, caminho, modo, algoritmo, heuristica, semente):
+    def configuracao(self, caminho, modo, algoritmo, heuristica, semente, peso=PESO_PADRAO):
         barra = tk.Frame(self.raiz,bg=CARD)
         barra.pack(fill="x",padx=16,pady=(0,11))
         self.ficheiros = {}
@@ -137,11 +138,21 @@ class Interface:
             ("alg","Algoritmo",list(self.algoritmos),list(ALGORITMOS).index(algoritmo),2),
             ("heur","Heurística",["Referência","Obstáculos","Risco"],HEURISTICAS.index(heuristica),2),
             ("seed","Semente",None,0,1)]
-        for col,(chave,titulo,valores,indice,peso) in enumerate(configs):
-            barra.columnconfigure(col,weight=peso)
+        self.peso = tk.StringVar(value=f"{peso:g}")
+        self.titulo_peso = texto(barra,"Peso",11,MUTED,True)
+        self.titulo_peso.grid(row=0,column=4,sticky="w",padx=(10,0),pady=(8,4))
+        self.campo_peso = tk.Entry(barra,textvariable=self.peso,bg=BOTAO,fg=TEXTO,
+                                   insertbackground=MINT,font=fonte(13),width=5,justify="center",relief="flat")
+        self.campo_peso.grid(row=1,column=4,sticky="nsew",padx=(10,0),pady=(0,11))
+        self.campo_peso.bind("<Return>",self.carregar)
+        self.peso.trace_add("write",lambda *_: self.configurou())
+        for col,(chave,titulo,valores,indice,largura) in enumerate(configs):
+            if chave == "seed":
+                col = 5
+            barra.columnconfigure(col,weight=largura)
             texto(barra,titulo,11,MUTED,True).grid(row=0,column=col,sticky="w",padx=(12,0),pady=(8,4))
             if valores:
-                w = ttk.Combobox(barra,values=valores,state="readonly",font=fonte(13),width=6*peso)
+                w = ttk.Combobox(barra,values=valores,state="readonly",font=fonte(13),width=6*largura)
                 w.current(indice)
                 w.bind("<<ComboboxSelected>>",self.configurou)
             else:
@@ -152,15 +163,14 @@ class Interface:
                 self.semente.trace_add("write", lambda *_: self.configurou())
             w.grid(row=1,column=col,sticky="nsew",padx=(12,0),pady=(0,11))
             self.dados[chave] = w
-        if algoritmo not in INFORMADOS:
-            self.dados["heur"].configure(state="disabled")
+        self.atualizar_campos_procura()
         self.aplicar = botao(barra,"Aplicar",self.carregar,largura=9)
-        self.aplicar.grid(row=1,column=5,padx=12,pady=(0,11),sticky="ns")
+        self.aplicar.grid(row=1,column=6,padx=12,pady=(0,11),sticky="ns")
 
         self.rascunho = texto(barra,"",11,MINT,True)
-        self.rascunho.grid(row=0,column=6,sticky="w",pady=(8,4))
+        self.rascunho.grid(row=0,column=7,sticky="w",pady=(8,4))
         botao(barra,"Criar cenário",self.criar_cenario,True).grid(
-            row=1,column=6,padx=(0,12),pady=(0,11),sticky="ns")
+            row=1,column=7,padx=(0,12),pady=(0,11),sticky="ns")
 
     def criar_cenario(self):
         self.pausar()
@@ -388,6 +398,8 @@ class Interface:
             procura = [self.dados[k].get() for k in ("modo","alg")]
             if self.algoritmos[procura[1]] in INFORMADOS:
                 procura.append(self.dados["heur"].get())
+            if self.algoritmos[procura[1]] == "wastar":
+                procura.append(f"Peso {self.peso.get()}")
             revisao.mostrar(dados," · ".join(procura))
             seguinte.configure(text="Iniciar simulação")
             guardar.pack(side="right",padx=(0,10))
@@ -465,10 +477,19 @@ class Interface:
         janela.update_idletasks()
         mostrar()
 
+    def atualizar_campos_procura(self):
+        algoritmo = self.algoritmos[self.dados["alg"].get()]
+        self.dados["heur"].configure(state="readonly" if algoritmo in INFORMADOS else "disabled")
+        for campo in (self.titulo_peso, self.campo_peso):
+            if algoritmo == "wastar":
+                campo.grid()
+            else:
+                campo.grid_remove()
+
     def configurou(self,event=None):
         self.pendente = True
         self.pausar()
-        self.dados["heur"].configure(state="disabled" if self.algoritmos[self.dados["alg"].get()] not in INFORMADOS else "readonly")
+        self.atualizar_campos_procura()
         self.aplicar.configure(bg=MINT,fg=BG)
         self.estado.configure(text="●  APLICAR ALTERAÇÕES",fg=OURO)
 
@@ -740,7 +761,7 @@ class Interface:
         modo = self.modos[self.dados["modo"].get()]
         alg = self.algoritmos[self.dados["alg"].get()]
         heur = HEURISTICAS[self.dados["heur"].current()]
-        self.nova((dados,modo,alg,heur,""))
+        self.nova((dados,modo,alg,heur,"",self.peso.get()))
         nome = "Personalizado"
         self.ficheiros[nome] = dados
         self.dados["cenario"].configure(values=list(self.ficheiros))
@@ -759,18 +780,19 @@ class Interface:
         self.pausar()
         v={k:w.get().strip() for k,w in self.dados.items()}
         parametros=(self.ficheiros[v["cenario"]],self.modos[v["modo"]],self.algoritmos[v["alg"]],
-                    HEURISTICAS[self.dados["heur"].current()],v["seed"])
+                    HEURISTICAS[self.dados["heur"].current()],v["seed"],self.peso.get())
         try:
             self.nova(parametros)
         except (ValueError,OSError,KeyError) as erro:
-            messagebox.showerror("Configuração inválida",f"Verifica o cenário e usa uma semente inteira ou vazia.\n\n{erro}")
+            messagebox.showerror("Configuração inválida",f"Verifica os parâmetros da simulação.\n\n{erro}")
             return
         self.aplicar.configure(bg=BOTAO,fg=TEXTO)
         self.raiz.focus_set()
 
     def nova(self,parametros):
-        caminho,modo,alg,heur,seed=parametros
-        self.missao=Missao(caminho,modo,alg,heur,int(seed) if seed else None)
+        caminho,modo,alg,heur,seed,peso=parametros
+        peso = validar_peso(peso) if alg == "wastar" else PESO_PADRAO
+        self.missao=Missao(caminho,modo,alg,heur,int(seed) if seed else None,peso)
         self.pendente=False
         self.mapa.zoom = 1
         self.mapa.xview_moveto(0)
@@ -872,12 +894,12 @@ class Interface:
         janela.grab_set()
 
 
-def abrir(cenario, modo, algoritmo, heuristica, semente):
+def abrir(cenario, modo, algoritmo, heuristica, semente, peso=PESO_PADRAO):
     caminho = Path(cenario).expanduser()
     if not caminho.is_file():
         caminho = CENARIOS.parent / caminho
     if not caminho.is_file():
         raise FileNotFoundError(f"Cenário inexistente: {cenario}")
     raiz = tk.Tk()
-    Interface(raiz, caminho.resolve(), modo, algoritmo, heuristica, semente)
+    Interface(raiz, caminho.resolve(), modo, algoritmo, heuristica, semente, peso)
     raiz.mainloop()

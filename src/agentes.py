@@ -70,7 +70,9 @@ class Drone:
 
 PERFIS = {
         "recolhedor": {"max_bens": 2, "evita_drones": False},
-        "oportunista": {"max_bens": 1, "evita_drones": True}
+        "oportunista": {"max_bens": 1, "evita_drones": True},
+        "ambicioso": {"max_bens": 3, "evita_drones": False},
+        "apressado": {"max_bens": 1, "evita_drones": False},
     }
 
 class Intruso:
@@ -101,6 +103,7 @@ class Intruso:
 
         # Objetivo atual do intruso
         self.objetivo = None
+        self.bem_alvo = None  # ID do bem para os perfis com recolha seletiva
         self.primeira_detecao = None#instante em q foi visto pela primeira vez
         self.tempo_resolucao = None#instante em q foi capturado ou fugiu
         self.capturado_por = None#id do drone q o capturou

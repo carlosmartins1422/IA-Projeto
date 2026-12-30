@@ -7,7 +7,7 @@ import json
 
 from ambiente import Ambiente
 from configuracao import criar
-from procura import custo_aresta, registo_gui
+from procura import custo_aresta, registo_gui, PESO_PADRAO
 from coordenacao import saltos_ate
 from simulacao import Simulacao
 
@@ -212,8 +212,8 @@ def atualizar_rumos(anterior, atual, rumos):
 
 class Missao:
     """Conserva os instantes já calculados para recuar e rever sem novos sorteios."""
-    def __init__(self, caminho, estrategia, algoritmo, heuristica, semente=None):
-        sim = criar(caminho, estrategia, algoritmo, heuristica, semente)
+    def __init__(self, caminho, estrategia, algoritmo, heuristica, semente=None, peso=PESO_PADRAO):
+        sim = criar(caminho, estrategia, algoritmo, heuristica, semente, peso)
         self.historico = []
         self.historico_rumos = []
         self.indice = 0

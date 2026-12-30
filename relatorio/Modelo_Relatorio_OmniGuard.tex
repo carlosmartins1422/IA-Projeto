@@ -1,0 +1,293 @@
+% !TeX program = pdflatex
+% Ficheiro autónomo em UTF-8. Compilar duas vezes com pdfLaTeX ou usar latexmk -pdf.
+% Começar pelos dados do grupo. Substituir todos os \campo{...} e \guia{...}.
+% Para acrescentar um elemento, repetir as linhas nas tabelas e na capa.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[portuguese]{babel}
+\usepackage{lmodern,microtype,amsmath,graphicx,booktabs,tabularx,xcolor,fancyhdr}
+\usepackage[margin=25mm,headheight=15pt]{geometry}
+\usepackage[hidelinks,plainpages=false,pdftitle={OmniGuard Robotics — Relatório de Inteligência Artificial}]{hyperref}
+
+% ---------- Dados do grupo ----------
+\newcommand{\grupo}{[número]}
+\newcommand{\dataEntrega}{[data de entrega]}
+\newcommand{\nomeA}{[Nome completo]}
+\newcommand{\nomeB}{[Nome completo]}
+\newcommand{\nomeC}{[Nome completo]}
+\newcommand{\idA}{[Número]}
+\newcommand{\idB}{[Número]}
+\newcommand{\idC}{[Número]}
+\newcommand{\anoLetivo}{2026/2027}
+
+% ---------- Apresentação ----------
+\definecolor{azul}{HTML}{153D58}
+\definecolor{petroleo}{HTML}{006E73}
+\definecolor{nota}{HTML}{455F73}
+\newcommand{\campo}[1]{\textcolor{nota}{[#1]}}
+\newcommand{\guia}[1]{\par{\color{nota}\itshape [#1]\par}}
+\newcommand{\cab}[1]{\textcolor{azul}{\sffamily\bfseries #1}}
+\newcommand{\astar}{\ensuremath{\mathrm{A}^{*}}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.32}
+\setlength{\emergencystretch}{2em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{azul}OmniGuard Robotics}
+\fancyhead[R]{\small\sffamily\color{azul}Inteligência Artificial \anoLetivo}
+\fancyfoot[L]{\small\sffamily Grupo \grupo}
+\fancyfoot[R]{\small\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\raggedbottom
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\sffamily
+{\Large\bfseries Universidade do Minho\par}
+Licenciatura em Engenharia Informática\\
+Inteligência Artificial, 3.º ano, 1.º semestre
+\vspace{34mm}
+
+{\color{petroleo}\rule{28mm}{1.5pt}\par}
+{\fontsize{31}{37}\selectfont\bfseries\color{azul}OmniGuard Robotics\par}
+{\LARGE Perseguição, interceção e coordenação\\[3pt]
+em ambientes dinâmicos\par}
+\vspace{7mm}
+{\large Relatório do trabalho de grupo\par}
+
+\vfill
+{\large\bfseries Grupo 14\par}
+\begin{tabularx}{\linewidth}{@{}P{30mm}L@{}}
+\toprule
+\ a109507 & Carlos Daniel Gomes Martins\\
+\idB & \nomeB\\
+\idC & \nomeC\\
+\bottomrule
+\end{tabularx}
+\vspace{13mm}
+
+Ano letivo \anoLetivo \hfill \dataEntrega
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% O enunciado reserva a primeira página depois da capa à avaliação pelos pares.
+\section*{Avaliação pelos pares}
+\guia{Indiquem o DELTA acordado para cada elemento. Ajustem o número de linhas à dimensão do grupo e verifiquem que a soma é 0,00.}
+\begin{tabularx}{\linewidth}{@{}P{30mm}Lr@{}}
+\toprule
+\cab{N.º de aluno} & \cab{Nome completo} & \cab{DELTA}\\
+\midrule
+\idA & \nomeA & \campo{valor}\\
+\idB & \nomeB & \campo{valor}\\
+\idC & \nomeC & \campo{valor}\\
+\midrule
+& \textbf{Soma} & \campo{verificar}\\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Contribuições individuais}
+\guia{Identifiquem uma responsabilidade de cada elemento e indiquem onde o grupo pode verificar a respetiva contribuição.}
+\begin{tabularx}{\linewidth}{@{}P{28mm}LL@{}}
+\toprule
+\cab{Elemento} & \cab{Contribuição} & \cab{Evidência}\\
+\midrule
+\idA & \campo{tarefa e decisão} & \campo{módulo, teste ou experiência}\\
+\idB & \campo{tarefa e decisão} & \campo{módulo, teste ou experiência}\\
+\idC & \campo{tarefa e decisão} & \campo{módulo, teste ou experiência}\\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Critério de avaliação}
+\guia{Justifiquem a distribuição dos deltas. Considerem a modelação, a implementação, a validação, a análise dos resultados e a redação.}
+
+\clearpage
+% Se quiserem um índice, ativem estas duas linhas depois da avaliação pelos pares.
+% \tableofcontents
+% \clearpage
+\section{Problema e modelo de simulação}
+\subsection{Objetivos e critérios de sucesso}
+\guia{Que problema resolve a OmniGuard? Expliquem como a taxa de captura, o tempo de interceção e o custo operacional influenciam a escolha de uma estratégia. Descrevam uma situação em que estes objetivos entram em conflito.}
+
+\subsection{Estado e representação do edifício}
+\guia{Definam o grafo \(G=(V,E)\), o significado dos pesos e as ligações que cada agente pode atravessar. Distingam o estado global do simulador da informação observável por cada agente.}
+\begin{tabularx}{\linewidth}{@{}P{27mm}LL@{}}
+\toprule
+\cab{Componente} & \cab{Estado inicial} & \cab{Alterações possíveis}\\
+\midrule
+Edifício & \campo{nós, arestas e custos} & \campo{portas, barreiras e recargas}\\
+Drones & \campo{posição, perfil e bateria} & \campo{movimento, alvo e energia}\\
+Intrusos & \campo{entrada e perfil} & \campo{objetivo, bens e estado}\\
+Bens & \campo{localização e valor} & \campo{recolha, recuperação ou perda}\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Operadores e condições de fim}
+\begin{tabularx}{\linewidth}{@{}P{38mm}LL@{}}
+\toprule
+\cab{Ação} & \cab{Pré-condições} & \cab{Efeitos e custo}\\
+\midrule
+Mover & \campo{ligação acessível} & \campo{tempo e energia}\\
+Recarregar & \campo{estado da estação} & \campo{bateria e duração}\\
+Ativar barreira & \campo{alcance e rota de fuga} & \campo{bloqueio e consumo}\\
+Recolher ou fugir & \campo{local e capacidade} & \campo{estado do bem e do intruso}\\
+Capturar & \campo{nó ou aresta} & \campo{resolução e recuperação}\\
+\bottomrule
+\end{tabularx}
+\guia{Descrevam a ordem dos acontecimentos num passo, os critérios de captura e as condições de fim da missão.}
+
+\subsection{Tempo de percurso e custo operacional}
+Para um percurso \(P\), com comprimentos \(\ell_e\) e velocidade \(v>0\), o tempo em passos é
+\[
+  T(P,v)=\sum_{e\in P}\left\lceil\frac{\ell_e}{v}\right\rceil .
+\]
+Com velocidade 2, duas arestas de comprimento 3 ocupam quatro passos.
+\guia{Justifiquem o arredondamento por aresta e apresentem a função de custo operacional. Distingam o tempo, a energia e o custo da missão.}
+
+\clearpage
+\section{Procura, agentes e coordenação}
+\subsection{Planeamento de percursos}
+\guia{Definam os objetivos da procura, a fronteira e o tratamento de estados repetidos. Comparem BFS e \astar{} num mapa com custos distintos. Usem UCS para verificar o custo ótimo.}
+\begin{tabularx}{\linewidth}{@{}P{34mm}P{44mm}L@{}}
+\toprule
+\cab{Algoritmo} & \cab{Prioridade} & \cab{Questão a analisar}\\
+\midrule
+BFS e DFS & Fila e pilha, respetivamente & \campo{efeito da profundidade}\\
+UCS & \(g(n)\) & \campo{custo mínimo}\\
+Gulosa & \(h(n)\) & \campo{desvio escolhido}\\
+\astar & \(g(n)+h(n)\) & \campo{condições de otimalidade}\\
+Weighted \astar & \(g(n)+w\,h(n)\) & \campo{efeito do peso}\\
+\bottomrule
+\end{tabularx}
+
+Em Weighted \astar{}, o peso altera a ordem de expansão. O custo do percurso continua a ser a soma dos tempos das arestas. Para \(w=1\), a prioridade coincide com a do \astar{}.
+\guia{Comparem \(w=1\), \(w=1{,}5\) e \(w=2\) no mesmo problema. Relacionem o custo obtido com os nós expandidos e o tempo de cálculo.}
+
+\subsection{Heurísticas}
+\guia{Definam o grafo relaxado de referência. Para as heurísticas de obstáculos e de risco, apresentem a fórmula, a motivação e o custo de cálculo. Justifiquem a admissibilidade e a consistência ou apresentem um contraexemplo.}
+
+\subsection{Comportamento dos agentes}
+\guia{Comparem os perfis de intruso quanto à recolha, evasão e fuga. Descrevam como o Sentinela, o Guarda, o Perimetral e o Explorador patrulham e retomam a tarefa após uma perseguição ou recarga.}
+
+\subsection{Estratégia original do grupo}
+\guia{Comparem a perseguição direta, a cooperação e a cooperação com barreiras. Sigam um intruso desde a deteção até ao desfecho. Justifiquem a previsão da rota, a atribuição de tarefas, a reavaliação das barreiras e a preservação de uma rota de fuga.}
+
+\clearpage
+\section{Método experimental}
+\subsection{Hipóteses e critérios de decisão}
+% Conferir com HIPOTESES.md e com o protocolo efetivamente executado.
+O plano experimental distingue duas hipóteses sobre missões completas e uma sobre pesquisas isoladas.
+\guia{Confirmem os critérios antes de analisar os resultados.}
+
+\begingroup\small
+\begin{tabularx}{\linewidth}{@{}P{28mm}P{48mm}L@{}}
+\toprule
+\cab{Hipótese} & \cab{Comparação} & \cab{Critério previsto}\\
+\midrule
+\textbf{H1} \newline Coordenação &
+Direta e cooperativa nos cenários 02 e 03, com três drones e \astar{} de referência. &
+Ganho médio de pelo menos 10 pontos percentuais na captura, intervalo de confiança de 95\% da diferença acima de zero e aumento de custo até 10\%.\\
+\addlinespace
+\textbf{H2} \newline Dimensão da frota &
+1, 2, 3 e 4 drones iguais no cenário 02, com cooperação e \astar{} de referência. &
+Ganho de 1 para 3 drones com intervalo de confiança de 95\% acima de zero. Ganho de 3 para 4 inferior ao de 1 para 2. Custo de 4 superior ao de 1.\\
+\addlinespace
+\textbf{H3} \newline Heurísticas &
+\astar{} com referência, obstáculos e risco nos mesmos estados, com as mesmas origens, destinos e velocidades. &
+Obstáculos reduz expansões em pelo menos 10\% sem perder o ótimo. Risco excede o ótimo em pelo menos um caso, com excesso médio até 10\%.\\
+\bottomrule
+\end{tabularx}
+\endgroup
+
+\subsection{Protocolo e reprodutibilidade}
+\guia{Identifiquem o commit, a máquina, a versão do Python e os comandos executados. Registem as sementes e as repetições efetivas por condição. Como garantiram entradas iguais e comparações emparelhadas?}
+
+\subsection{Métricas}
+\guia{Definam o denominador da taxa de captura e o tratamento de missões sem capturas ou com intrusos por resolver. Indiquem quais as pesquisas incluídas nos contadores de nós e tempo. Expliquem o cálculo dos intervalos de confiança.}
+
+\subsection{Experiências complementares}
+\guia{Expliquem como isolaram os efeitos de perfis, patrulhas e eventos dinâmicos. Distingam as análises exploratórias das três hipóteses. Registem o peso de cada execução de Weighted \astar{}.}
+
+\clearpage
+\section{Resultados e discussão}
+\guia{Substituam os campos pelos resultados da versão final. Incluam resultados negativos e inconclusivos.}
+
+\subsection{Capturas, tempo e recursos}
+\begin{table}[htbp]
+\centering\small
+\caption{Desempenho no cenário \campo{identificador}, com \campo{n} repetições.}
+\label{tab:estrategias}
+\begin{tabularx}{\linewidth}{@{}Lrrrr@{}}
+\toprule
+\cab{Estratégia} & \cab{Captura (\%)} & \cab{Tempo (passos)} & \cab{Custo total} & \cab{Drones usados}\\
+\midrule
+Direta & --- & --- & --- & ---\\
+Cooperativa & --- & --- & --- & ---\\
+Com barreiras & --- & --- & --- & ---\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+% Ao criar a figura, substituam a linha seguinte por
+% \includegraphics[width=.9\linewidth]{figuras/frota.pdf}
+\fbox{\parbox[c][23mm][c]{.93\linewidth}{\centering\color{nota}
+Gráfico da taxa de captura e do custo por dimensão da frota.\\
+Indicar unidades, eixos e intervalos de confiança.}}
+\caption{\campo{Descrevam a variação observada e indiquem a origem dos dados.}}
+\label{fig:frota}
+\end{figure}
+
+\subsection{Qualidade e esforço de procura}
+\begin{table}[htbp]
+\centering\small
+\caption{Pesquisas no mapa \campo{identificador}, à velocidade \campo{v}.}
+\label{tab:procura}
+\begin{tabularx}{\linewidth}{@{}Lrrrr@{}}
+\toprule
+\cab{Algoritmo e heurística} & \cab{Peso} & \cab{Passos} & \cab{Nós expandidos} & \cab{Tempo (ms)}\\
+\midrule
+UCS & --- & --- & --- & ---\\
+\astar{} de referência & 1 & --- & --- & ---\\
+\astar{} com obstáculos & 1 & --- & --- & ---\\
+\astar{} com risco & 1 & --- & --- & ---\\
+Weighted \astar{} \campo{heurística} & \(w\) & --- & --- & ---\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Interpretação crítica}
+\guia{Para cada hipótese, confrontem o efeito observado e a incerteza com os critérios definidos. Que conclusões permitem as tabelas~\ref{tab:estrategias} e~\ref{tab:procura} e a figura~\ref{fig:frota}? Expliquem um resultado inesperado com um exemplo do registo.}
+
+\clearpage
+\section{Conclusões e trabalho futuro}
+\guia{Identifiquem a estratégia mais adequada a cada situação e fundamentem a recomendação com valores. Que limitações decorrem da topologia, das sementes ou da modelação do tempo? Proponham uma experiência que ajude a esclarecer um resultado.}
+
+% Citar no corpo do relatório com \cite{fonte1}. Manter apenas fontes consultadas.
+\begin{thebibliography}{9}
+\bibitem{fonte1} \campo{Autor ou entidade}. \emph{\campo{Título}}. \campo{Editora, ano}.
+\bibitem{fonte2} \campo{Autor}. \campo{Artigo, publicação, ano e DOI ou URL}.
+\end{thebibliography}
+
+\section*{Declaração de integridade académica}
+\guia{Cada elemento deve rever e confirmar esta declaração antes da entrega.}
+\campo{Declaramos que realizámos este trabalho com integridade académica, sem plágio, utilização indevida de informação ou falsificação de resultados. Conhecemos e respeitamos o Código de Conduta Ética da Universidade do Minho.}
+
+\section*{Declarações individuais de utilização de IA}
+\guia{Cada autor deve substituir a sua linha por uma declaração explícita. Identifiquem as ferramentas utilizadas, as tarefas em que intervieram, os contributos incorporados e a verificação efetuada. Incluam programação, imagens e escrita quando aplicável. Quem não utilizou IA deve indicá-lo.}
+\begin{tabularx}{\linewidth}{@{}P{28mm}LL@{}}
+\toprule
+\cab{Autor} & \cab{Utilização de IA generativa} & \cab{Validação e responsabilidade}\\
+\midrule
+\idA & \campo{Usei \ldots{} para \ldots} & \campo{Como verifiquei o trabalho}\\
+\idB & \campo{Usei \ldots{} para \ldots} & \campo{Como verifiquei o trabalho}\\
+\idC & \campo{Usei \ldots{} para \ldots} & \campo{Como verifiquei o trabalho}\\
+\bottomrule
+\end{tabularx}
+\end{document}

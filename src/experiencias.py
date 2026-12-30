@@ -21,7 +21,7 @@ from statistics import mean, stdev
 from configuracao import ESTRATEGIAS, combinacoes_procura, nome_procura
 from coordenacao import CoordenacaoCooperativa
 from ambiente import Ambiente
-from procura import procurar
+from procura import procurar, PESO_PADRAO
 from simulacao import Simulacao
 
 SEMENTES = tuple(range(1, 31))   # 30 repetições; a mesma semente em todas as variantes
@@ -303,6 +303,7 @@ def experiencia_comparacao():
                                  algoritmo, heuristica, semente)
             procura.append({
                 "algoritmo": algoritmo, "heuristica": heuristica,
+                "peso": PESO_PADRAO if algoritmo == "wastar" else None,
                 "semente": semente, "taxa_captura": r["taxa_captura"],
                 "custo_total": r["custo_total"],
                 "tempo_captura_medio": r["tempo_captura_medio"],
@@ -644,7 +645,7 @@ def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
     # CSVs
     if comparacao_procura:
         _linha_csv(destino / "comparacao_procura.csv",
-                   ["algoritmo", "heuristica", "semente", "taxa_captura",
+                   ["algoritmo", "heuristica", "peso", "semente", "taxa_captura",
                     "custo_total", "tempo_captura_medio", "pesquisas",
                     "nos_explorados", "tempo_pesquisa_ms", "duracao"],
                    comparacao_procura)

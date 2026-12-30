@@ -8,7 +8,7 @@ from collections import deque
 from copy import copy
 import time
 
-from procura import a_estrela, custo_aresta, procurar
+from procura import a_estrela, custo_aresta, procurar, PESO_PADRAO, validar_peso
 
 def saltos_ate(ambiente, origem, maximo):
     # BFS limitada: devolve {nó: nº de saltos} para todos os nós a <= 'maximo' saltos.
@@ -40,10 +40,11 @@ def posicao_observada(ambiente, agente, visiveis, movimentos, conhecidos):
 
 
 class PerseguicaoDireta:
-    def __init__(self, algoritmo="astar", heuristica="referencia"):
+    def __init__(self, algoritmo="astar", heuristica="referencia", peso=PESO_PADRAO):
         self.conhecimento = {}
         self.velocidades_detetadas = {}
         self.algoritmo = algoritmo
+        self.peso = validar_peso(peso)
         self.heuristica = heuristica
         self.n_pesquisas = 0
         self.nos_explorados = 0
@@ -52,7 +53,7 @@ class PerseguicaoDireta:
     def procurar_percurso(self, ambiente, origem, destino, velocidade, algoritmo=None):
         inicio = time.perf_counter()
         r = procurar(ambiente.mapa_voo(), origem, destino, velocidade,
-                        algoritmo or self.algoritmo, self.heuristica)
+                        algoritmo or self.algoritmo, self.heuristica, self.peso)
         self.tempo_pesquisa += time.perf_counter() - inicio
         self.n_pesquisas += 1
         self.nos_explorados += r["nos_explorados"]
@@ -114,8 +115,8 @@ class PerseguicaoDireta:
 class CoordenacaoCooperativa(PerseguicaoDireta):
     controla_barreiras = False
 
-    def __init__(self, algoritmo="astar", heuristica="referencia"):
-        super().__init__(algoritmo, heuristica)
+    def __init__(self, algoritmo="astar", heuristica="referencia", peso=PESO_PADRAO):
+        super().__init__(algoritmo, heuristica, peso)
         self.planos = {}
 
     def esquecer_alvo(self, alvo):

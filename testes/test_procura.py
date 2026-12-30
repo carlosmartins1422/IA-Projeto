@@ -11,7 +11,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from ambiente import Ambiente
-from procura import (bfs, dfs, a_estrela, custo_uniforme, gulosa, procurar,
+from procura import (bfs, dfs, a_estrela, weighted_astar, custo_uniforme, gulosa, procurar,
                      custo_aresta, custo_caminho, registo_gui)
 from heuristicas import heuristica_referencia
 
@@ -309,6 +309,41 @@ class TestPropriedadesAleatorias(unittest.TestCase):
                 self.assertEqual(len(r["caminho"]) - 1, salto[destino])
 
 
+class TestWeightedAStar(unittest.TestCase):
+    def test_peso_um_reproduz_a_estrela(self):
+        for h in ("referencia", "obstaculos", "risco"):
+            a = Ambiente.carregar_json(CENARIO_BASICO)
+            for origem in a.grafo:
+                normal = procurar(a, origem, a.saidas, 2, "astar", h)
+                ponderada = procurar(a, origem, a.saidas, 2, "wastar", h, peso=1)
+                self.assertEqual(normal, ponderada)
+
+    def test_peso_altera_prioridade_mas_nao_o_custo(self):
+        a = Ambiente()
+        a.adicionar_ligacao("S", "G", 6)
+        a.adicionar_ligacao("S", "M", 1)
+        a.adicionar_ligacao("M", "G", 4)
+        normal = a_estrela(a, "S", "G")
+        ponderada = weighted_astar(a, "S", "G", peso=1.5)
+        self.assertEqual(normal["custo"], 5)
+        self.assertEqual(ponderada["caminho"], ["S", "G"])
+        self.assertEqual(ponderada["custo"], 6)
+        self.assertLess(ponderada["nos_explorados"], normal["nos_explorados"])
+
+    def test_pesos_invalidos(self):
+        for peso in (-1, 0, 0.9, math.nan, math.inf, "abc"):
+            with self.subTest(peso=peso), self.assertRaises(ValueError):
+                weighted_astar(mapa_atalho(), "S", "G", peso=peso)
+
+    def test_peso_nas_estrategias(self):
+        from configuracao import ESTRATEGIAS
+        for classe in ESTRATEGIAS.values():
+            estrategia = classe("wastar", "referencia", peso=10)
+            resultado = estrategia.procurar_percurso(mapa_atalho(), "S", "G", 1)
+            self.assertEqual(resultado["custo"], 10)
+            self.assertEqual(estrategia.n_pesquisas, 1)
+
+
 class TestNovasProcuras(unittest.TestCase):
     def test_dfs_aprofunda_antes_de_seguir_irmaos(self):
         a = Ambiente()
@@ -326,7 +361,7 @@ class TestNovasProcuras(unittest.TestCase):
             self.assertEqual(r["custo"], 10)
 
     def test_falha_origem_objetivo_e_multiplos_destinos(self):
-        for algoritmo in (dfs, custo_uniforme, gulosa):
+        for algoritmo in (dfs, custo_uniforme, gulosa, weighted_astar):
             with self.subTest(algoritmo=algoritmo.__name__):
                 a = mapa_desconexo()
                 for origem, destino in [("A", "C"), ("X", "B"), ("A", set())]:
@@ -340,7 +375,8 @@ class TestNovasProcuras(unittest.TestCase):
     def test_obstaculos_velocidade_e_ordem_na_janela(self):
         a = mapa_com_porta()
         a.alterar_porta("A", "B", False)
-        for alg, nome in [("dfs", "DFS"), ("ucs", "UCS"), ("gulosa", "Gulosa")]:
+        for alg, nome in [("dfs", "DFS"), ("ucs", "UCS"), ("gulosa", "Gulosa"),
+                          ("wastar", "Weighted A* (w=1.5)")]:
             registo = []
             token = registo_gui.set(registo)
             try:
@@ -351,7 +387,7 @@ class TestNovasProcuras(unittest.TestCase):
             self.assertEqual(r["nos_explorados"], 2)
             self.assertEqual(r["custo"], 4)
         a.adicionar_barreira("A", "C", True)
-        for algoritmo in (dfs, custo_uniforme, gulosa):
+        for algoritmo in (dfs, custo_uniforme, gulosa, weighted_astar):
             self.assertFalse(algoritmo(a, "A", "D")["sucesso"])
             self.assertTrue(algoritmo(a.mapa_voo(), "A", "D")["sucesso"])
 
@@ -363,7 +399,7 @@ class TestNovasProcuras(unittest.TestCase):
             objetivos = {fim, outro}
             v = rng.choice([1, 2, 3])
             esperado = dijkstra_independente(a, origem, objetivos, v)
-            for algoritmo in (dfs, custo_uniforme, gulosa):
+            for algoritmo in (dfs, custo_uniforme, gulosa, weighted_astar):
                 r = algoritmo(a, origem, objetivos, v)
                 self.assertEqual(r["sucesso"], esperado is not None)
                 if algoritmo == custo_uniforme:

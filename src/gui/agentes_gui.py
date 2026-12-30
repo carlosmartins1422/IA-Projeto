@@ -188,7 +188,13 @@ class FormularioIntruso(FormularioAgente):
         limite = regras["max_bens"]
         bens = "1 bem" if limite == 1 else f"{limite} bens"
         evasao = "Evita os drones." if regras["evita_drones"] else "Não evita os drones."
-        self.aviso.configure(text=f"Recolhe até {bens}. {evasao}\n\n"
+        criterio = {
+            "ambicioso": "Prefere o bem de maior valor.",
+            "apressado": "Minimiza o tempo até ao bem e depois à saída.",
+            "recolhedor": "Prefere o melhor valor por passo.",
+            "oportunista": "Procura um bem próximo por um caminho seguro.",
+        }[perfil]
+        self.aviso.configure(text=f"{criterio} Recolhe até {bens}. {evasao}\n\n"
                              "Clica no mapa para escolher a posição de entrada. "
                              "Usa o instante 0 para entrar logo no início.")
 

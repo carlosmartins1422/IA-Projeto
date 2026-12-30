@@ -34,8 +34,12 @@ PLANO ATUAL DE DESENVOLVIMENTO
     [X] 06.5. Escolher os bens, saídas e recargas e atribuir os bens aos Guardas e Perimetrais.
     [X] 06.6. Confirmar a configuração e iniciar a simulação.
     [X] 06.7. Guardar o cenário em JSON.
-[ ] 07. Implementar Weighted A*.
+[X] 07. Implementar Weighted A* com peso configurável.
+[ ] 07.1. Definir, implementar e comparar mais dois perfis de intruso.
+    [X] Implementar o Ambicioso e o Apressado e integrá-los no criador de cenários.
+    [X] Criar imagens próprias para os novos perfis.
 [ ] 08. Rever os cenários existentes. Prolongar 01, preservar 02, descrever 03, reformular 04, manter 05, corrigir as vagas de 06, distinguir os perfis em 07, rever 08 e manter 09.
+    [ ] 07.1.5. Demonstrar e comparar os quatro perfis de intruso ao rever o cenário 07.
 [ ] 09. Diversificar os mapas e criar cenários para testar as funcionalidades novas.
 [ ] 10. Simular e rever cada cenário individualmente, comparando o objetivo com o comportamento observado.
 [ ] 11. Rever métricas, testes, experiências e análise estatística.

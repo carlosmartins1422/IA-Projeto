@@ -1299,6 +1299,33 @@ class Simulacao:
         return melhor
 
 
+    def _escolher_bem(self, intruso):
+        """Devolve o ID escolhido e o percurso até ao bem, sem fixar já a saída."""
+        melhor_chave = None
+        escolha = (None, None)
+        for id_bem, bem in self.ambiente.bens.items():
+            if not bem["disponivel"]:
+                continue
+            local = bem["local"]
+            ida = a_estrela(self.ambiente, intruso.posicao, local, intruso.velocidade)
+            if not ida["sucesso"]:
+                continue
+
+            if intruso.perfil == "ambicioso":
+                prioridade = -bem["valor"]  # o maior valor fica em primeiro
+            else:
+                fuga = a_estrela(self.ambiente, local, self.ambiente.saidas, intruso.velocidade)
+                if not fuga["sucesso"]:
+                    continue
+                prioridade = ida["custo"] + fuga["custo"]
+
+            # Em empate, prefere chegar mais cedo ao bem.
+            chave = (prioridade, ida["custo"], local, id_bem)
+            if melhor_chave is None or chave < melhor_chave:
+                melhor_chave = chave
+                escolha = (id_bem, ida)
+        return escolha
+
     def _planear_intruso(self, id_intruso):
         # Escolhe o próximo destino de um intruso parado num nó, conforme o perfil:
         #   - ainda quer bens (menos do que max_bens e não desistiu) e há bens -> um bem
@@ -1309,7 +1336,10 @@ class Simulacao:
 
         quer_bens = (len(intruso.bens_recolhidos) < intruso.max_bens
                      and not intruso.a_fugir)
-        if quer_bens:
+        intruso.bem_alvo = None
+        if quer_bens and intruso.perfil in ("ambicioso", "apressado"):
+            intruso.bem_alvo, resultado = self._escolher_bem(intruso)
+        elif quer_bens:
             locais = self._locais_bens_disponiveis()
             if locais:
                 if intruso.evita_drones:
@@ -1329,6 +1359,9 @@ class Simulacao:
         if resultado["sucesso"]:
             intruso.objetivo = objetivo
             self.atribuir_percurso(id_intruso, resultado["caminho"])
+        elif intruso.perfil in ("ambicioso", "apressado"):
+            intruso.objetivo = None
+            self.percursos[id_intruso] = []
                 
                     
 
@@ -1354,9 +1387,20 @@ class Simulacao:
                 intruso.estado = "fugido"
                 self.registo.append((self.tempo, f"{id_intruso} fugiu por {intruso.posicao}"))
             else:
-                #Recolher um primeiro bem disponivel neste nó
+                # Escolher antes de recolher, mesmo quando o intruso começa sobre um bem.
+                seletivo = intruso.perfil in ("ambicioso", "apressado")
+                if seletivo and (intruso.objetivo is None or
+                                 (intruso.bem_alvo is not None and
+                                  not self.ambiente.bens[intruso.bem_alvo]["disponivel"])):
+                    self._planear_intruso(id_intruso)
+                    if intruso.objetivo is None:
+                        continue
+
+                # Os restantes perfis aproveitam também os bens de passagem.
                 if len(intruso.bens_recolhidos) < intruso.max_bens and not intruso.a_fugir:
                     for id_bem, bem in self.ambiente.bens.items():
+                        if seletivo and id_bem != intruso.bem_alvo:
+                            continue
                         if (bem["local"] == intruso.posicao
                                 and bem["disponivel"] 
                                 and self.ambiente.recolher_bem(id_bem, intruso.posicao)):

@@ -1,14 +1,15 @@
 """Criação de missões partilhada pelo terminal e pela interface gráfica."""
 from coordenacao import PerseguicaoDireta, CoordenacaoCooperativa, CooperativaComBarreiras
 from simulacao import Simulacao
+from procura import PESO_PADRAO
 
 ESTRATEGIAS = {
     "direta": PerseguicaoDireta,
     "cooperativa": CoordenacaoCooperativa,
     "barreiras": CooperativaComBarreiras,
 }
-ALGORITMOS = {"bfs": "BFS", "dfs": "DFS", "ucs": "UCS", "gulosa": "Gulosa", "astar": "A*"}
-INFORMADOS = ("astar", "gulosa")
+ALGORITMOS = {"bfs": "BFS", "dfs": "DFS", "ucs": "UCS", "gulosa": "Gulosa", "astar": "A*", "wastar": "Weighted A*"}
+INFORMADOS = ("astar", "gulosa", "wastar")
 HEURISTICAS = ("referencia", "obstaculos", "risco")
 
 
@@ -18,13 +19,15 @@ def combinacoes_procura():
             yield algoritmo, h
 
 
-def nome_procura(algoritmo, heuristica):
+def nome_procura(algoritmo, heuristica, peso=PESO_PADRAO):
     nome = ALGORITMOS[algoritmo]
+    if algoritmo == "wastar":
+        nome += f" (w={peso:g})"
     return f"{nome} {heuristica}" if algoritmo in INFORMADOS else nome
 
 
-def criar(caminho, modo, algoritmo, heuristica, semente=None):
-    estrategia = ESTRATEGIAS[modo](algoritmo, heuristica)
+def criar(caminho, modo, algoritmo, heuristica, semente=None, peso=PESO_PADRAO):
+    estrategia = ESTRATEGIAS[modo](algoritmo, heuristica, peso)
     if isinstance(caminho, dict):
         return Simulacao.de_dados(caminho, estrategia=estrategia, semente=semente)
     return Simulacao.carregar(caminho, estrategia=estrategia, semente=semente)
