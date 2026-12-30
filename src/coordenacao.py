@@ -5,10 +5,37 @@
 # protegendo uma saída ou antecipando a interceção, em vez de todos perseguirem o mesmo.
 
 from collections import deque
+from math import isfinite
 from copy import copy
 import time
 
 from procura import a_estrela, custo_aresta, procurar, PESO_PADRAO, validar_peso
+
+
+def custo_previsto_tarefa(drone, passos_voo, passos_espera=0):
+    """Estima voo e espera sem alterar o drone nem prever futuras recargas.
+
+    O custo adicional compara a tarefa com ficar parado durante o mesmo
+    período. Os passos de voo correspondem ao custo temporal da procura.
+    """
+    if any(type(n) is not int or n < 0 for n in (passos_voo, passos_espera)):
+        raise ValueError("Os tempos de voo e espera devem ser inteiros não negativos.")
+
+    # Tal como na simulação, esperar no nó inicial não ativa o drone.
+    ativacao = drone.custo_ativacao if passos_voo and not drone.foi_ativado else 0
+    voo = passos_voo * drone.custo_voo
+    espera = passos_espera * drone.custo_parado if drone.foi_ativado or passos_voo else 0
+    total = ativacao + voo + espera
+    parado = (passos_voo + passos_espera) * drone.custo_parado if drone.foi_ativado else 0
+    return {
+        "ativacao": ativacao,
+        "voo": voo,
+        "espera": espera,
+        "total": total,
+        "se_ficar_parado": parado,
+        "adicional": total - parado,
+    }
+
 
 def saltos_ate(ambiente, origem, maximo):
     # BFS limitada: devolve {nó: nº de saltos} para todos os nós a <= 'maximo' saltos.
@@ -192,13 +219,16 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
             -c["beneficio"], -c["margem"], c["alvo"], c["origem"], c["destino"], c["drone"]
         ))
 
+    def _escolher_perseguidor(self, candidatos, livres):
+        return min(candidatos, key=lambda plano: plano["custo"])
+
     def atribuir_perseguidores(self, ambiente, drones, alvos_reservados=()):
         planos = {}
         livres = {d.id: d for d in drones}
         alvos = set(self.conhecimento) - set(alvos_reservados)
 
         while livres and alvos:
-            melhor = None
+            candidatos = []
 
             for id_drone, drone in sorted(livres.items()):
                 for alvo in sorted(alvos):
@@ -214,19 +244,19 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
                     if not r["sucesso"]:
                         continue
 
-                    if melhor is None or r["custo"] < melhor["custo"]:
-                        melhor = {
-                            "drone": id_drone,
-                            "tipo": "perseguir",
-                            "alvo": alvo,
-                            "destino": destino,
-                            "caminho": r["caminho"],
-                            "custo": r["custo"]
-                        }
+                    candidatos.append({
+                        "drone": id_drone,
+                        "tipo": "perseguir",
+                        "alvo": alvo,
+                        "destino": destino,
+                        "caminho": r["caminho"],
+                        "custo": r["custo"]
+                    })
 
-            if melhor is None:
+            if not candidatos:
                 break
 
+            melhor = self._escolher_perseguidor(candidatos, livres)
             id_drone = melhor["drone"]
             planos[id_drone] = melhor
 
@@ -235,6 +265,9 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
 
         return planos, livres
     
+    def _escolher_intercetor(self, candidatos, livres, tempo_intruso):
+        return min(candidatos, key=lambda plano: plano["custo"])
+
     def atribuir_intercetores(self, ambiente, livres, saidas_reservadas=()):
         planos = {}
         saidas_guardadas = set(saidas_reservadas)
@@ -258,36 +291,23 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
             if saida in saidas_guardadas:
                 continue
 
-            melhor = None
-
+            candidatos = []
             for id_drone, drone in sorted(livres.items()):
-                # r = a_estrela(
-                #     ambiente,
-                #     drone.posicao,
-                #     saida,
-                #     drone.velocidade
-                # )
-                r = self.procurar_percurso(
-                    ambiente, drone.posicao, saida, drone.velocidade
-                )
-
-                if not r["sucesso"]:
+                r = self.procurar_percurso(ambiente, drone.posicao, saida, drone.velocidade)
+                if not r["sucesso"] or r["custo"] > tempo_intruso:
                     continue
 
-                if r["custo"] > tempo_intruso:
-                    continue
+                candidatos.append({
+                    "drone": id_drone,
+                    "tipo": "intercetar",
+                    "alvo": alvo,
+                    "destino": saida,
+                    "caminho": r["caminho"],
+                    "custo": r["custo"]
+                })
 
-                if melhor is None or r["custo"] < melhor["custo"]:
-                    melhor = {
-                        "drone": id_drone,
-                        "tipo": "intercetar",
-                        "alvo": alvo,
-                        "destino": saida,
-                        "caminho": r["caminho"],
-                        "custo": r["custo"]
-                    }
-
-            if melhor is not None:
+            if candidatos:
+                melhor = self._escolher_intercetor(candidatos, livres, tempo_intruso)
                 id_drone = melhor["drone"]
                 planos[id_drone] = melhor
                 saidas_guardadas.add(saida)
@@ -335,6 +355,59 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
         self.planos = planos
 
         return {d.id: planos.get(d.id) for d in drones}
+
+
+class CooperativaEconomica(CoordenacaoCooperativa):
+    """Minimiza o custo adicional dentro da tolerância de chegada ao alvo."""
+
+    def __init__(self, algoritmo="astar", heuristica="referencia", peso=PESO_PADRAO,
+                 tolerancia=2, poupanca_minima=1):
+        super().__init__(algoritmo, heuristica, peso)
+        if type(tolerancia) is not int or tolerancia < 0:
+            raise ValueError("A tolerância deve ser um número inteiro de passos não negativo.")
+        self.tolerancia = tolerancia
+        if (type(poupanca_minima) not in (int, float)
+                or not isfinite(poupanca_minima) or poupanca_minima < 0):
+            raise ValueError("A poupança mínima deve ser finita e não negativa.")
+        self.poupanca_minima = poupanca_minima
+
+    def _escolher_perseguidor(self, candidatos, livres):
+        # Mantém a ordem de prioridade dos alvos da cooperativa original.
+        rapido = super()._escolher_perseguidor(candidatos, livres)
+        limite = rapido["custo"] + self.tolerancia
+        elegiveis = (p for p in candidatos
+                     if p["alvo"] == rapido["alvo"] and p["custo"] <= limite)
+
+        return self._mais_economico(elegiveis, livres)
+
+    def _escolher_intercetor(self, candidatos, livres, tempo_intruso):
+        return self._mais_economico(candidatos, livres, tempo_intruso)
+
+    def _mais_economico(self, candidatos, livres, tempo_intruso=None):
+        melhor_chave = None
+        atual = None
+        for plano in candidatos:
+            drone = livres[plano["drone"]]
+            tempo = plano["custo"]
+            espera = 0 if tempo_intruso is None else tempo_intruso - tempo
+            custo = custo_previsto_tarefa(drone, tempo, espera)
+            ativar = not drone.foi_ativado and tempo > 0
+            chave = (custo["adicional"], tempo, ativar, drone.id)
+            if melhor_chave is None or chave < melhor_chave:
+                melhor_chave, melhor = chave, plano
+
+            # Só manter uma tarefa se o novo percurso ainda cumprir o prazo.
+            anterior = self.planos.get(drone.id)
+            if (anterior and anterior["tipo"] == plano["tipo"]
+                    and anterior["alvo"] == plano["alvo"]
+                    and (plano["tipo"] == "perseguir" or anterior["destino"] == plano["destino"])):
+                atual = (custo["adicional"], plano)
+
+        if atual is not None:
+            custo_atual, plano_atual = atual
+            if custo_atual - melhor_chave[0] < self.poupanca_minima:
+                return plano_atual
+        return melhor
 
 
 class CooperativaComBarreiras(CoordenacaoCooperativa):

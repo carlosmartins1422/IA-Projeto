@@ -30,7 +30,7 @@ class TestPatrulhaCooperativa(unittest.TestCase):
         return Simulacao(self.a, [self.d1, self.d2], [], estrategia=CoordenacaoCooperativa())
 
     def test_demonstracao_quatro_perfis(self):
-        s = criar(RAIZ / "cenarios/14_quatro_perfis.json", "cooperativa", "astar", "referencia")
+        s = criar(RAIZ / "cenarios_antigos/14_quatro_perfis.json", "cooperativa", "astar", "referencia")
         s.executar(max_passos=0)
         trajetos = {k: [] for k in s.drones}
         for _ in range(15):
@@ -48,7 +48,7 @@ class TestPatrulhaCooperativa(unittest.TestCase):
 
     def test_comparacao_no_mesmo_mapa(self):
         for modo in ("direta", "cooperativa", "barreiras"):
-            s = criar(RAIZ / "cenarios/13_patrulha_cooperativa.json", modo, "astar", "referencia")
+            s = criar(RAIZ / "cenarios_antigos/13_patrulha_cooperativa.json", modo, "astar", "referencia")
             s.executar(max_passos=1)
             destinos = [d.destino_patrulha for d in s.drones.values()]
             self.assertEqual(destinos, ["B3", "B3" if modo == "direta" else "B5"])
@@ -127,7 +127,7 @@ class TestPatrulhaCooperativa(unittest.TestCase):
         self.assertEqual(self.d2.destino_patrulha, "B")
 
     def test_perimetrais_no_mesmo_ponto_escalonam_partidas(self):
-        s = criar(RAIZ / "cenarios/11_perimetral.json", "cooperativa", "astar", "referencia")
+        s = criar(RAIZ / "cenarios_antigos/11_perimetral.json", "cooperativa", "astar", "referencia")
         s.drones["DR2"] = drone("DR2", "A1", "perimetral", "BEM1")
         s.passo()
         self.assertEqual(s.drones["DR1"].posicao, "A2")

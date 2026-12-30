@@ -48,7 +48,8 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
     A pista é esquecida quando um drone chega lá sem o encontrar, ou quando o
     intruso deixa de estar ativo.
 
-12) A captura só acontece num nó, com drone e intruso fora de trânsito.
+12) A captura ocorre no mesmo nó ou quando drone e intruso atravessam
+    a mesma aresta em sentidos opostos ao mesmo tempo.
     Se houver captura e saída no mesmo instante, a captura tem prioridade.
     O intruso passa a "capturado" ou "fugido" e o seu percurso é cancelado.
     O objeto fica guardado para estatísticas. O drone continua na missão.
@@ -73,7 +74,7 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
 16) No fim da missão, resultados() resume: estado final de cada intruso
     (capturado, fugido ou não resolvido), tempos até captura e até deteção
     (contados a partir da entrada), drone que capturou, taxa de captura,
-    resultado (sucesso total/parcial/falha) e valor dos bens perdidos,
+    classificação da missão (decisão 37) e valor dos bens perdidos,
     recuperados, em posse e nunca recolhidos. Devolve um dicionário para
     ser usado também nas experiências (Fase 5).
 
@@ -130,3 +131,11 @@ Temos 2 tipos de perfis nos intrusos:
 35) Nas estratégias cooperativas, os drones reservam destinos de patrulha e partilham a cobertura prevista. A reserva não conta como observação e é recalculada a cada decisão.
 
 36) Nos quatro perfis, a recarga tem prioridade sobre a perseguição e a interceção, que têm prioridade sobre a patrulha. Ao mudar de tarefa, o drone termina a travessia em curso e descarta a rota anterior.
+
+37) A classificação depende do número de bens protegidos, incluindo os recuperados.
+    Os bens que saem com intrusos e os que continuam na sua posse no fim do tempo
+    ficam desprotegidos. Só os primeiros contam como perdidos.
+    Falhanço se nenhum bem ficar protegido e falhanço parcial se apenas alguns ficarem.
+    Com todos os bens protegidos, há sucesso total se todos os intrusos que entraram
+    forem capturados e sucesso parcial nos restantes casos. Sem bens aplica-se
+    a mesma regra das capturas. Sem entradas não se atribui sucesso total.

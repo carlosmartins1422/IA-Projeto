@@ -11,7 +11,7 @@ from coordenacao import saltos_ate
 
 class TestGuarda(unittest.TestCase):
     def setUp(self):
-        self.caminho = RAIZ / "cenarios" / "10_guarda.json"
+        self.caminho = RAIZ / "cenarios_antigos" / "10_guarda.json"
         self.s = criar(self.caminho, "cooperativa", "astar", "referencia")
         self.d = self.s.drones["DR1"]
         self.a = self.s.ambiente

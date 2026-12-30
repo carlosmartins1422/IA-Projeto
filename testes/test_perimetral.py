@@ -12,7 +12,7 @@ from patrulha import circuito_perimetral
 
 class TestPerimetral(unittest.TestCase):
     def setUp(self):
-        self.s = criar(RAIZ / "cenarios/11_perimetral.json", "cooperativa", "astar", "referencia")
+        self.s = criar(RAIZ / "cenarios_antigos/11_perimetral.json", "cooperativa", "astar", "referencia")
         self.d = self.s.drones["DR1"]
 
     def test_sentido_e_desvio_com_porta(self):

@@ -13,7 +13,7 @@ from simulacao import Simulacao
 
 class TestExplorador(unittest.TestCase):
     def setUp(self):
-        self.s = criar(RAIZ / "cenarios/12_explorador.json", "cooperativa", "astar", "referencia")
+        self.s = criar(RAIZ / "cenarios_antigos/12_explorador.json", "cooperativa", "astar", "referencia")
         self.d = self.s.drones["DR1"]
 
     def test_prioriza_nunca_observado_e_depois_mais_antigo(self):

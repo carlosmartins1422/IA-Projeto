@@ -12,10 +12,11 @@ from coordenacao import saltos_ate
 from simulacao import Simulacao
 
 CENARIOS = Path(__file__).resolve().parents[2] / "cenarios"
+CENARIOS_ANTIGOS = CENARIOS.parent / "cenarios_antigos"
 
 
 MAPAS_CRIACAO = {
-    "Médio": CENARIOS / "02_dinamico.json",
+    "Médio": CENARIOS_ANTIGOS / "02_dinamico.json",
     "Grande": CENARIOS.parent / "assets" / "mapas" / "grande.json",
     "Livre": CENARIOS.parent / "assets" / "mapas" / "livre.json",
 }
@@ -84,11 +85,15 @@ def nome_cenario(caminho):
     if caminho.parent == CENARIOS / "personalizados":
         return "Meu · " + caminho.stem
     nome = caminho.stem.replace("_", " ").replace("dinamicoArestasValor1", "arestas unitárias")
-    return nome if caminho.parent == CENARIOS else "Exp. · " + nome
+    if caminho.parent == CENARIOS_ANTIGOS / "experiencias":
+        return "Exp. · " + nome
+    if CENARIOS_ANTIGOS in caminho.parents:
+        return "Antigo · " + nome
+    return nome
 
 
 def cenarios():
-    return sorted(CENARIOS.rglob("*.json"))
+    return sorted(CENARIOS.rglob("*.json")) + sorted(CENARIOS_ANTIGOS.rglob("*.json"))
 
 
 def grelha(ambiente):

@@ -56,7 +56,7 @@ FASE 1 — FORMULAR O PROBLEMA E DEFINIR AS REGRAS
 
 FASE 2 — CONSTRUIR O MAPA, OS AGENTES E A PROCURA BÁSICA
 [X] Implementar o edifício como grafo de localizações e ligações com custos, incluindo portas, barreiras, bens, saídas e estações de recarga. (ambiente.py)
-[X] Criar um cenário pequeno e estático com um drone e um intruso, com pelo menos uma rota de evacuação válida. (cenarios/01_basico.json)
+[X] Criar um cenário pequeno e estático com um drone e um intruso, com pelo menos uma rota de evacuação válida. (cenarios_antigos/01_basico.json)
 [X] Implementar drones com posição, velocidade, autonomia e custo operacional, permitindo características distintas. (agentes.py)
 [X] Implementar intrusos com posição, velocidade, bens recolhidos e objetivo de recolha/fuga. (agentes.py)
 [X] Implementar BFS como algoritmo de procura não informada, devolvendo percurso, sucesso e nós explorados. (procura.py)
@@ -68,20 +68,20 @@ FASE 3 — FAZER FUNCIONAR O SIMULADOR DINÂMICO
 [X] Implementar o ciclo da simulação, com avanço do tempo e atualização da posição dos agentes de acordo com as respetivas velocidades. (simulacao.py)
 [X] Implementar deteção de intrusos, recolha de bens, captura, fuga e resultados finais da missão. (simulacao.py)
 [X] Implementar consumo de autonomia, custos de operação e deslocação/uso de estações de recarga; considerar a sua disponibilidade. (agentes.py; simulacao.py)
-[X] Implementar eventos de abertura/fecho de portas, produzindo bloqueios e alternativas de passagem. (ambiente.py; cenarios/02_dinamico.json)
+[X] Implementar eventos de abertura/fecho de portas, produzindo bloqueios e alternativas de passagem. (ambiente.py; cenarios_antigos/02_dinamico.json)
 [X] Garantir nos cenários dinâmicos a existência de uma rota de evacuação válida, mesmo quando ocorrem bloqueios temporários. (ambiente.py)
 [X] Implementar replaneamento quando uma rota deixa de ser válida ou surgem novas informações sobre intrusos e obstáculos. (simulacao.py)
 [X] Implementar pelo menos dois perfis de intrusos, com decisões diferentes sobre bens, evasão e fuga. (agentes.py)
-[X] Simular pelo menos mais uma alteração relevante, por exemplo uma estação de recarga indisponível ou o aparecimento de um novo intruso durante a missão. (simulacao.py; cenarios/02_dinamico.json)
+[X] Simular pelo menos mais uma alteração relevante, por exemplo uma estação de recarga indisponível ou o aparecimento de um novo intruso durante a missão. (simulacao.py; cenarios_antigos/02_dinamico.json)
 
 FASE 4 — ACRESCENTAR COORDENAÇÃO E HEURÍSTICAS PRÓPRIAS
 [X] Conceber e implementar UMA estratégia original de coordenação entre drones (por exemplo atribuir perseguidores e bloquear saídas), com decisão de tarefas e rotas. (coordenacao.py)
 [X] Conceber, justificar e implementar DUAS heurísticas próprias e diferentes para apoiar a procura informada. (heuristicas.py)
-[X] Integrar algoritmos, heurísticas e coordenação no simulador e testar múltiplos drones com características diferentes. (main.py; cenarios/03_cooperacao.json)
+[X] Integrar algoritmos, heurísticas e coordenação no simulador e testar múltiplos drones com características diferentes. (main.py; cenarios_antigos/03_cooperacao.json)
 
 FASE 5 — EXECUTAR AS EXPERIÊNCIAS E ANALISAR OS RESULTADOS
 [X] Formular pelo menos TRÊS hipóteses de investigação mensuráveis sobre captura, custos, recursos, heurísticas ou coordenação. (experiencias.py; relatório)
-[X] Preparar cenários e níveis de dificuldade variando número e distribuição de drones, perfis de intrusos, bens, velocidades e dinâmica do mapa. (cenarios/)
+[X] Preparar cenários e níveis de dificuldade variando número e distribuição de drones, perfis de intrusos, bens, velocidades e dinâmica do mapa. (cenarios_antigos/)
 [X] Registar métricas: taxa de captura/fuga, tempo até captura, custos operacionais, drones usados, bens obtidos, replaneamentos e nós explorados. (experiencias.py)
 [X] Permitir execuções repetidas com as mesmas configurações e sementes aleatórias, para tornar as comparações justas. (experiencias.py)
 [X] Comparar BFS vs. A*, heurística de referência vs. DUAS próprias, perseguição direta vs. coordenação original e os DOIS perfis de intrusos. (experiencias.py; main.py --comparar)

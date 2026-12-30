@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from ambiente import Ambiente
 from agentes import Drone, Intruso
-from coordenacao import CoordenacaoCooperativa, PerseguicaoDireta, saltos_ate
+from coordenacao import (CoordenacaoCooperativa, CooperativaEconomica, PerseguicaoDireta,
+                         custo_previsto_tarefa, saltos_ate)
 
 
 def linha():
@@ -27,6 +28,184 @@ def drone(id, pos, alcance=2, velocidade=1):
 
 def intruso(id, pos):
     return Intruso(id, pos, 1, "recolhedor")
+
+
+class TestCustoPrevisto(unittest.TestCase):
+    def test_primeiro_voo_nao_altera_estado(self):
+        d = drone("DR1", "A")
+        self.assertEqual(custo_previsto_tarefa(d, 3, 2), {
+            "ativacao": 5, "voo": 6, "espera": 1, "total": 12,
+            "se_ficar_parado": 0, "adicional": 12,
+        })
+        self.assertFalse(d.foi_ativado)
+        self.assertEqual(d.energia_atual, 100)
+
+    def test_drone_ativo_desconta_alternativa_de_ficar_parado(self):
+        d = drone("DR1", "A")
+        d.foi_ativado = True
+        d.custo_voo = 3
+        self.assertEqual(custo_previsto_tarefa(d, 3, 2), {
+            "ativacao": 0, "voo": 9, "espera": 1, "total": 10,
+            "se_ficar_parado": 2.5, "adicional": 7.5,
+        })
+
+    def test_esperar_na_saida_sem_voar(self):
+        d = drone("DR1", "A")
+        self.assertEqual(custo_previsto_tarefa(d, 0, 4)["total"], 0)
+        d.foi_ativado = True
+        custo = custo_previsto_tarefa(d, 0, 4)
+        self.assertEqual(custo["total"], 2)
+        self.assertEqual(custo["adicional"], 0)
+
+    def test_previsao_coincide_com_simulacao(self):
+        from simulacao import Simulacao
+        d = drone("DR1", "A")
+        s = Simulacao(linha(), [d], [], perseguicao=False)
+        rota = PerseguicaoDireta().procurar_percurso(s.ambiente, "A", "C", d.velocidade)
+        previsto = custo_previsto_tarefa(d, rota["custo"], 1)
+        s.atribuir_percurso(d.id, rota["caminho"])
+        for _ in range(3):
+            s.passo()
+        self.assertEqual(previsto["total"], s.resultados()["custo_total"])
+
+    def test_passos_invalidos(self):
+        for tempos in [(-1, 0), (1, -1), (1.5, 0)]:
+            with self.assertRaises(ValueError):
+                custo_previsto_tarefa(drone("DR1", "A"), *tempos)
+
+
+class TestPerseguidoresEconomicos(unittest.TestCase):
+    def setUp(self):
+        self.a = linha()
+        self.c = CooperativaEconomica()
+        self.c.conhecimento = {"IN1": "E"}
+        self.rapido = drone("DR1", "D")   # 1 passo
+        self.barato = drone("DR2", "B")   # 3 passos
+        self.barato.foi_ativado = True
+        self.lento = drone("DR3", "A")    # 4 passos
+        self.lento.foi_ativado = True
+        self.lento.custo_voo = 0.6
+
+    def test_inclui_dois_passos_de_atraso_mas_exclui_tres(self):
+        drones = [self.lento, self.barato, self.rapido]
+        planos, livres = self.c.atribuir_perseguidores(self.a, drones)
+        self.assertEqual(set(planos), {"DR2"})
+        self.assertEqual(planos["DR2"]["custo"], 3)
+        self.assertEqual(set(livres), {"DR1", "DR3"})
+        original = CoordenacaoCooperativa()
+        original.conhecimento = self.c.conhecimento.copy()
+        self.assertEqual(set(original.atribuir_perseguidores(self.a, drones)[0]), {"DR1"})
+
+    def test_compara_custo_adicional_e_nao_total(self):
+        self.barato.custo_voo = 2.5  # total 7,5 mas adicional 6, contra 7 do DR1
+        planos, _ = self.c.atribuir_perseguidores(self.a, [self.rapido, self.barato])
+        self.assertEqual(set(planos), {"DR2"})
+
+    def test_empate_por_tempo_e_depois_identificador(self):
+        self.rapido.foi_ativado = True
+        self.barato.custo_voo = 1  # ambos custam mais 1,5 do que ficar parados
+        outro = drone("DR0", "D")
+        outro.foi_ativado = True
+        planos, _ = self.c.atribuir_perseguidores(self.a, [self.rapido, self.barato, outro])
+        self.assertEqual(set(planos), {"DR0"})
+
+    def test_recalcula_limite_por_alvo_e_respeita_reservas(self):
+        self.a.adicionar_ligacao("E", "F", 6)
+        self.c.conhecimento.update(IN2="F", IN3="D")
+        planos, livres = self.c.atribuir_perseguidores(
+            self.a, [self.rapido, self.barato], alvos_reservados={"IN3"})
+        self.assertEqual({k: p["alvo"] for k, p in planos.items()}, {"DR2": "IN1", "DR1": "IN2"})
+        self.assertEqual(livres, {})
+
+    def test_sem_rota(self):
+        self.a.alterar_porta("C", "D", False)
+        planos, livres = self.c.atribuir_perseguidores(self.a, [self.barato])
+        self.assertEqual(planos, {})
+        self.assertIn("DR2", livres)
+
+    def test_tolerancia_configuravel(self):
+        c = CooperativaEconomica(tolerancia=0)
+        c.conhecimento = self.c.conhecimento.copy()
+        planos, _ = c.atribuir_perseguidores(self.a, [self.barato, self.rapido])
+        self.assertEqual(set(planos), {"DR1"})
+        for invalida in (-1, 1.5, True):
+            with self.assertRaises(ValueError):
+                CooperativaEconomica(tolerancia=invalida)
+
+
+class TestDecisoesEconomicas(unittest.TestCase):
+    def setUp(self):
+        self.a = linha()
+        self.a.adicionar_saida("E")
+        self.c = CooperativaEconomica()
+        self.c.conhecimento = {"IN1": "B"}
+        self.c.velocidades_detetadas = {"IN1": 1}
+
+    def intercetar(self, *drones):
+        livres = {d.id: d for d in drones}
+        return self.c.atribuir_intercetores(self.a, livres)
+
+    def test_espera_pode_tornar_o_voo_mais_curto_mais_caro(self):
+        cedo = drone("DR1", "D")
+        cedo.custo_parado = 3  # 5 + 2 + 2 × 3 = 13
+        a_tempo = drone("DR2", "B")  # 5 + 6 = 11
+        tarde = drone("DR3", "A")
+        tarde.custo_ativacao = tarde.custo_voo = 0
+        planos = self.intercetar(cedo, a_tempo, tarde)
+        self.assertEqual(set(planos), {"DR2"})
+        self.assertEqual(planos["DR2"]["custo"], 3)
+        self.assertFalse(self.intercetar(tarde))
+
+    def test_saida_ocupada_dispensa_ativacao(self):
+        guarda = drone("DR2", "E")
+        planos = self.intercetar(drone("DR1", "D"), guarda)
+        self.assertEqual(planos["DR2"]["caminho"], ["E"])
+        self.assertFalse(guarda.foi_ativado)
+
+    def test_intercetores_nao_duplicam_saida_reservada_em_transito(self):
+        self.c.planos = self.intercetar(drone("DR1", "D"))
+        planos = self.c.decidir_todos(self.a, [drone("DR2", "C"), drone("DR3", "D")], ["DR1"])
+        self.assertEqual(sum(p is not None for p in planos.values()), 1)
+        self.assertEqual(self.c.planos["DR1"]["tipo"], "intercetar")
+
+    def test_troca_so_quando_atinge_poupanca_minima(self):
+        atual, novo = drone("DR1", "D"), drone("DR2", "D")
+        self.c.planos = self.intercetar(atual)
+        novo.custo_ativacao -= 0.5
+        self.assertIn("DR1", self.intercetar(atual, novo))
+        novo.custo_ativacao -= 0.5
+        self.assertIn("DR2", self.intercetar(atual, novo))
+
+    def test_intercetor_atrasado_perde_a_tarefa(self):
+        atual = drone("DR1", "D")
+        self.c.planos = self.intercetar(atual)
+        self.c.conhecimento["IN1"] = "D"
+        atual.posicao = "C"
+        self.assertIn("DR2", self.intercetar(atual, drone("DR2", "D")))
+
+    def test_perseguidor_mantem_tarefa_com_rota_atualizada(self):
+        atual, novo = drone("DR2", "C"), drone("DR1", "C")
+        self.c.planos, _ = self.c.atribuir_perseguidores(self.a, [atual])
+        self.c.conhecimento["IN1"] = "A"
+        novo.custo_ativacao -= 0.5
+        planos, _ = self.c.atribuir_perseguidores(self.a, [atual, novo])
+        self.assertEqual(planos["DR2"]["caminho"], ["C", "B", "A"])
+        self.c.conhecimento["IN1"] = "E"
+        atual.posicao, novo.posicao = "A", "D"
+        planos, _ = self.c.atribuir_perseguidores(self.a, [atual, novo])
+        self.assertIn("DR1", planos)
+
+    def test_empate_evitar_ativar_outro_drone(self):
+        novo, ativo = drone("DR1", "C"), drone("DR2", "C")
+        ativo.foi_ativado = True
+        novo.custo_ativacao = novo.custo_parado = ativo.custo_parado = 0
+        planos, _ = self.c.atribuir_perseguidores(self.a, [novo, ativo])
+        self.assertIn("DR2", planos)
+
+    def test_poupanca_invalida(self):
+        for valor in (-1, float("nan"), float("inf"), True):
+            with self.assertRaises(ValueError):
+                CooperativaEconomica(poupanca_minima=valor)
 
 
 class TestSobrevoo(unittest.TestCase):

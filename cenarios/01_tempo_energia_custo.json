@@ -1,0 +1,44 @@
+{
+  "_descricao": "Em perseguição direta, sem semente, comparar DFS (F-D-C-B-A) com A* de referência (F-E-A). O intruso chega ao bem em A no instante 3.",
+  "id": "tempo_energia_custo",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["F", "D", "C", "B", "A", "E", "G"],
+    "coordenadas": {
+      "F": [0, 1],
+      "D": [1, 0],
+      "C": [2, 0],
+      "B": [3, 0],
+      "A": [4, 1],
+      "E": [2, 2],
+      "G": [5.5, 1]
+    },
+    "arestas": [
+      {"origem": "F", "destino": "D", "comprimento": 1},
+      {"origem": "D", "destino": "C", "comprimento": 1},
+      {"origem": "C", "destino": "B", "comprimento": 1},
+      {"origem": "B", "destino": "A", "comprimento": 1},
+      {"origem": "F", "destino": "E", "comprimento": 3},
+      {"origem": "E", "destino": "A", "comprimento": 2},
+      {"origem": "G", "destino": "A", "comprimento": 3}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [{"id": "BEM1", "local": "A", "valor": 100}],
+  "saidas": ["F"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1", "posicao": "F", "perfil": "sentinela", "velocidade": 2,
+      "alcance_deteccao": 4, "energia_atual": 100, "energia_max": 100,
+      "consumo_movimento": 2, "consumo_parado": 0.5, "taxa_recarga": 10,
+      "custo_ativacao": 5, "custo_voo": 2, "custo_parado": 0.5, "custo_recarga": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "G", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 0}
+  ],
+  "eventos": [],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 12}
+}

@@ -15,7 +15,7 @@ class TestPerfisDrones(unittest.TestCase):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         self.caminho = Path(pasta.name) / "perfis.json"
-        self.base = RAIZ / "cenarios" / "02_dinamico.json"
+        self.base = RAIZ / "cenarios_antigos" / "02_dinamico.json"
         self.dados = json.loads(self.base.read_text(encoding="utf-8"))
 
     def carregar(self, modo="cooperativa"):

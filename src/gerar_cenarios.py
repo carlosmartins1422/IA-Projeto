@@ -1,5 +1,5 @@
 # GERADOR DOS CENÁRIOS DAS EXPERIÊNCIAS (Fase 5, ponto 2)
-# Usa o mapa de cenarios/02_dinamico.json e escreve em cenarios/experiencias/.
+# Usa o mapa de cenarios_antigos/02_dinamico.json e escreve em cenarios_antigos/experiencias/.
 # Cada variante muda UM fator em relação ao nível médio.
 # Correr a partir da pasta do projeto:   python3 src/gerar_cenarios.py
 
@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-BASE = RAIZ / "cenarios" / "02_dinamico.json"
-DESTINO = RAIZ / "cenarios" / "experiencias"
+BASE = RAIZ / "cenarios_antigos" / "02_dinamico.json"
+DESTINO = RAIZ / "cenarios_antigos" / "experiencias"
 
 DISPERSOS = ("B2", "E2", "B5", "E5")
 CONCENTRADOS = ("D3", "D3", "D3", "D3")

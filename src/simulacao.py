@@ -493,7 +493,7 @@ class Simulacao:
             if agente.energia_atual < gasto:
                 self._ficar_sem_energia(agente, f"nao tem energia para {origem} -> {destino}")
                 return False
-            agente.energia_atual -=gasto
+            agente.gastar_energia(gasto)
             agente.foi_ativado = True
         
         duracao = custo_aresta(vizinhos[destino], agente.velocidade)   # ceil(comprimento / velocidade)
@@ -1029,19 +1029,18 @@ class Simulacao:
                 drone.passos_movimento += 1
             else:
                 drone.passos_parado += 1
-                drone.energia_atual = max(0, drone.energia_atual - drone.consumo_parado)
+                drone.gastar_energia(drone.consumo_parado)
                 if drone.energia_atual == 0:
                     self._ficar_sem_energia(drone, "bateria esgotada")
 
            
-    def _custo_drone(self, drone):
-        # Custo operacional (fórmula da Fase 1)
-        if not drone.foi_ativado:
-            return 0
-        return (drone.custo_ativacao
-                + drone.custo_voo * drone.passos_movimento
-                + drone.custo_parado * drone.passos_parado
-                + drone.custo_recarga * drone.numero_recargas)
+    def _custos_drone(self, drone):
+        return {
+            "ativacao": drone.custo_ativacao if drone.foi_ativado else 0,
+            "voo": drone.custo_voo * drone.passos_movimento,
+            "parado": drone.custo_parado * drone.passos_parado,
+            "recarga": drone.custo_recarga * drone.numero_recargas,
+        }
         
          
     
@@ -1079,7 +1078,7 @@ class Simulacao:
             del bloqueios[chave]
             raise ValueError("A barreira deixaria locais sem rota de evacuação.")
 
-        drone.energia_atual -= self.consumo_barreira
+        drone.gastar_energia(self.consumo_barreira)
         drone.foi_ativado = True
         drone.proxima_ativacao_barreira = self.tempo + self.intervalo_barreira
         msg = f"{id_drone} ativou barreira {origem}-{destino} até T {fim} (alvo {alvo})"
@@ -1497,30 +1496,43 @@ class Simulacao:
                 "valor_bens": sum(valor_bem[b] for b in intruso.bens_recolhidos),
             }
             
-        por_drone = {
-            id_drone: {
+        por_drone = {}
+        for id_drone, drone in self.drones.items():
+            custos = self._custos_drone(drone)
+            por_drone[id_drone] = {
                 "estado": drone.estado,
+                "energia_consumida": drone.energia_consumida,
                 "energia_final": drone.energia_atual,
                 "energia_max": drone.energia_max,
                 "passos_movimento": drone.passos_movimento,
                 "passos_parado": drone.passos_parado,
                 "recargas": drone.numero_recargas,
-                "custo": self._custo_drone(drone),
+                "custos": custos,
+                "custo": sum(custos.values()),
             }
-            for id_drone, drone in self.drones.items()
-        }
         custo_total = sum(d["custo"] for d in por_drone.values())
             
         capturados = [d for d in por_intruso.values() if d["estado"] == "capturado"]
         fugidos = [d for d in por_intruso.values() if d["estado"] == "fugido"]
         nao_resolvidos = [d for d in por_intruso.values() if d["estado"] == "nao_resolvido"]
         total = len(por_intruso)
-        if total > 0 and len(capturados) == total:
+        # Os bens de intrusos capturados contam como recuperados. No limite
+        # de tempo, os que continuam em trânsito ou na posse de intrusos
+        # ativos estão desprotegidos, mas não entram no valor perdido.
+        total_bens = len(self.ambiente.bens)
+        bens_perdidos = sum(len(d["bens"]) for d in fugidos)
+        bens_em_posse = sum(len(d["bens"]) for d in nao_resolvidos)
+        protegidos = total_bens - bens_perdidos - bens_em_posse
+        if not self.terminou():
+            resultado = "em curso"
+        elif total_bens and protegidos == 0:
+            resultado = "falhanço"
+        elif protegidos < total_bens:
+            resultado = "falhanço parcial"
+        elif total > 0 and len(capturados) == total:
             resultado = "sucesso total"
-        elif capturados:
-            resultado = "sucesso parcial"
         else:
-            resultado = "falha"
+            resultado = "sucesso parcial"
         tempos_captura = [d["tempo_ate_resolver"] for d in capturados]
         tempos_detecao = [d["tempo_ate_detecao"] for d in por_intruso.values()
                           if d["tempo_ate_detecao"] is not None]
@@ -1536,6 +1548,10 @@ class Simulacao:
                                     if tempos_captura else None),
             "tempo_detecao_medio": (sum(tempos_detecao) / len(tempos_detecao)
                                     if tempos_detecao else None),
+            "total_bens": total_bens,
+            "bens_protegidos": protegidos,
+            "bens_perdidos": bens_perdidos,
+            "bens_em_posse": bens_em_posse,
             "valor_perdido": sum(d["valor_bens"] for d in fugidos),
             "valor_recuperado": sum(d["valor_bens"] for d in capturados),
             "valor_em_posse": sum(d["valor_bens"] for d in nao_resolvidos),

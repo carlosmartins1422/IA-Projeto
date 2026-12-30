@@ -15,6 +15,8 @@ def mostrar_resultados(r):
           f"taxa de captura: {texto(r['taxa_captura'], '{:.0%}')}")
     print(f"Tempo médio de captura: {texto(r['tempo_captura_medio'])}   "
           f"tempo médio até deteção: {texto(r['tempo_detecao_medio'])}")
+    print(f"Bens protegidos: {r['bens_protegidos']}/{r['total_bens']}   "
+          f"perdidos: {r['bens_perdidos']}   em posse de intrusos ativos: {r['bens_em_posse']}")
     print(f"Valor dos bens: perdido {r['valor_perdido']}   recuperado {r['valor_recuperado']}   "
           f"em posse {r['valor_em_posse']}   nunca recolhido {r['valor_nunca_recolhido']}")
 
@@ -55,7 +57,7 @@ def comparar(caminho, semente=None, peso=PESO_PADRAO):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("cenario", nargs="?", default="cenarios/02_dinamico.json")
+    p.add_argument("cenario", nargs="?", default="cenarios_antigos/02_dinamico.json")
     p.add_argument("modo", nargs="?", choices=ESTRATEGIAS)
     p.add_argument("algoritmo", nargs="?", default="astar", choices=ALGORITMOS)
     p.add_argument("heuristica", nargs="?", default="referencia", choices=HEURISTICAS)

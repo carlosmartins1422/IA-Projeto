@@ -16,8 +16,8 @@ Na raiz do projeto, usa Python 3 com Tkinter e um ambiente gráfico.
 
 ```bash
 python3 src/main.py --gui
-python3 src/main.py --gui cenarios/03_cooperacao.json cooperativa bfs
-python3 src/main.py --gui cenarios/02_dinamico.json direta astar risco --semente 4
+python3 src/main.py --gui cenarios_antigos/03_cooperacao.json cooperativa bfs
+python3 src/main.py --gui cenarios_antigos/02_dinamico.json direta astar risco --semente 4
 ```
 
 A janela abre em pausa no cenário 02, com estratégia cooperativa, A* de referência
@@ -48,6 +48,27 @@ As opções `--comparar` e `--silencioso` são exclusivas do terminal.
 
 Se a janela não abrir, verifica o suporte a Tk com `python3 -m tkinter`.
 O modo de terminal e as experiências funcionam sem Tkinter.
+
+### Cenário 01 — Tempo, energia e custo operacional
+
+Para comparar os percursos, usa a estratégia direta e deixa a semente em branco.
+Avança com Enter e compara os dois caminhos de F até A.
+
+```bash
+python3 src/main.py --gui cenarios/01_tempo_energia_custo.json direta dfs
+python3 src/main.py --gui cenarios/01_tempo_energia_custo.json direta astar referencia
+```
+
+| Procura | Caminho do DR1 | Distância | Passos | Energia gasta | Bateria final | Custo |
+|---|---|---:|---:|---:|---:|---:|
+| DFS | F → D → C → B → A | 4 | 4 | 8 | 92/100 | 13 |
+| A* de referência | F → E → A | 5 | 3 | 10 | 90/100 | 11 |
+
+O intruso parte de G e chega ao bem em A no passo 3. Com DFS, a ordem alfabética
+dos vizinhos leva o drone pelo ramo superior. O intruso recolhe o bem e é capturado
+na ligação A–B no passo 4. Com A*, o drone chega a A a tempo de impedir a recolha.
+O ramo inferior é mais longo, mas exige menos passos porque o tempo de cada aresta
+é arredondado por excesso.
 
 ### Mapas fora da grelha
 
@@ -109,7 +130,7 @@ todos os intrusos forem resolvidos ou se esgotar o tempo, sem esperar pelos regr
 ### Patrulha do guarda
 
 ```bash
-python3 src/main.py --gui cenarios/10_guarda.json cooperativa astar referencia
+python3 src/main.py --gui cenarios_antigos/10_guarda.json cooperativa astar referencia
 ```
 
 O DR1 começa em B2 e patrulha até uma ligação do BEM1. Com estas opções
@@ -127,7 +148,7 @@ passa a usar o comportamento do explorador.
 ### Patrulha do perimetral
 
 ```bash
-python3 src/main.py --gui cenarios/11_perimetral.json cooperativa astar referencia
+python3 src/main.py --gui cenarios_antigos/11_perimetral.json cooperativa astar referencia
 ```
 
 Ativa **Rotas**. O DR1 dá a primeira volta a B2 em oito passos. A porta A3–B3
@@ -144,7 +165,7 @@ evitando o centro sempre que houver outro acesso.
 ### Patrulha do explorador
 
 ```bash
-python3 src/main.py --gui cenarios/12_explorador.json cooperativa astar referencia
+python3 src/main.py --gui cenarios_antigos/12_explorador.json cooperativa astar referencia
 ```
 
 Ativa **Alcance** e **Rotas**. O DR1 observa os nove nós da primeira ala até T3.
@@ -166,8 +187,8 @@ fica a vigiar a posição atual.
 ### Coordenação das patrulhas
 
 ```bash
-python3 src/main.py --gui cenarios/13_patrulha_cooperativa.json direta astar referencia
-python3 src/main.py --gui cenarios/13_patrulha_cooperativa.json cooperativa astar referencia
+python3 src/main.py --gui cenarios_antigos/13_patrulha_cooperativa.json direta astar referencia
+python3 src/main.py --gui cenarios_antigos/13_patrulha_cooperativa.json cooperativa astar referencia
 ```
 
 Os dois Exploradores começam juntos em B4. Ativa **Alcance** e **Rotas**.
@@ -187,7 +208,7 @@ alcances podem sobrepor-se quando isso ajuda a vigiar outros nós.
 ### Os quatro perfis no mesmo mapa
 
 ```bash
-python3 src/main.py --gui cenarios/14_quatro_perfis.json cooperativa astar referencia
+python3 src/main.py --gui cenarios_antigos/14_quatro_perfis.json cooperativa astar referencia
 ```
 
 Ativa **Cobertura** e **Rotas** e desativa **Custos**. Todas as arestas têm
@@ -226,8 +247,8 @@ de portas e de recarga. As estratégias direta e cooperativa mantêm as barreira
 ### Cooperativa com barreiras no cenário 08
 
 ```bash
-python3 src/main.py --gui cenarios/08_barreiras.json barreiras astar referencia
-python3 src/main.py cenarios/08_barreiras.json --comparar
+python3 src/main.py --gui cenarios_antigos/08_barreiras.json barreiras astar referencia
+python3 src/main.py cenarios_antigos/08_barreiras.json --comparar
 ```
 
 Seleciona **Coop. + barreiras** na janela para executar a melhor proposta antes
@@ -246,7 +267,7 @@ antecipada conserva o custo pago e o intervalo entre ativações.
 ### Previsão sem ativação no cenário 08
 
 ```bash
-python3 src/main.py --gui cenarios/08_barreiras.json cooperativa astar referencia
+python3 src/main.py --gui cenarios_antigos/08_barreiras.json cooperativa astar referencia
 ```
 
 Avança duas vezes com Enter. O mapa em T2 mostra a proposta calculada no início
@@ -263,7 +284,7 @@ a maior margem de bateria após ativação, próxima ação, regresso e reserva 
 ## Demonstração de avarias nas estações de recarga
 
 ```bash
-python3 src/main.py cenarios/09_recargas.json cooperativa astar referencia
+python3 src/main.py cenarios_antigos/09_recargas.json cooperativa astar referencia
 ```
 
 Avança sem alterar a semente. No instante 1, o DR2 perde a reserva de R2.
@@ -288,7 +309,7 @@ a biblioteca padrão de Python (não precisa de instalar pacotes).
 ### Ver uma simulação
 
 ```bash
-python3 src/main.py cenarios/02_dinamico.json cooperativa astar referencia
+python3 src/main.py cenarios_antigos/02_dinamico.json cooperativa astar referencia
 ```
 
 Mostra o mapa animado no terminal, passo a passo (`Enter` para avançar), seguido do
@@ -297,7 +318,7 @@ acontece em cada instante.
 
 Os argumentos são: `cenário`, `modo` (`direta`, `cooperativa` ou `barreiras`), `algoritmo`
 (`bfs`, `dfs`, `ucs`, `gulosa`, `astar` ou `wastar`) e `heurística` (`referencia`, `obstaculos` ou `risco`).
-Sem argumentos corre `cenarios/02_dinamico.json direta astar referencia`.
+Sem argumentos corre `cenarios_antigos/02_dinamico.json direta astar referencia`.
 
 ### Algoritmos de procura dos drones
 
@@ -325,10 +346,10 @@ percursos mais demorados. As previsões de fuga e os percursos dos intrusos
 continuam a usar A*. O regresso à recarga minimiza o consumo de energia.
 
 ```bash
-python3 src/main.py --gui cenarios/08_barreiras.json barreiras dfs
-python3 src/main.py --gui cenarios/08_barreiras.json barreiras ucs
-python3 src/main.py --gui cenarios/08_barreiras.json barreiras gulosa referencia
-python3 src/main.py --gui cenarios/02_dinamico.json cooperativa wastar referencia --peso 1.5
+python3 src/main.py --gui cenarios_antigos/08_barreiras.json barreiras dfs
+python3 src/main.py --gui cenarios_antigos/08_barreiras.json barreiras ucs
+python3 src/main.py --gui cenarios_antigos/08_barreiras.json barreiras gulosa referencia
+python3 src/main.py --gui cenarios_antigos/02_dinamico.json cooperativa wastar referencia --peso 1.5
 ```
 
 Em **Procuras**, seleciona uma pesquisa para ver a ordem de expansão.
@@ -339,13 +360,13 @@ Opções úteis:
 
 ```bash
 # Sem mapa animado nem pausas: imprime só o registo e os resultados
-python3 src/main.py cenarios/02_dinamico.json cooperativa astar referencia --silencioso
+python3 src/main.py cenarios_antigos/02_dinamico.json cooperativa astar referencia --silencioso
 
 # Repetir a mesma simulação (sorteio reproduzível de entrada dos intrusos)
-python3 src/main.py cenarios/02_dinamico.json cooperativa astar referencia --semente 7
+python3 src/main.py cenarios_antigos/02_dinamico.json cooperativa astar referencia --semente 7
 
 # Comparar todas as combinações de estratégia, algoritmo e heurística num cenário
-python3 src/main.py cenarios/02_dinamico.json --comparar --semente 1
+python3 src/main.py cenarios_antigos/02_dinamico.json --comparar --semente 1
 ```
 
 ### Gerar experiências e resultados
@@ -358,7 +379,7 @@ python3 src/experiencias.py
 # Só imprimir o texto das hipóteses (para relatorio/HIPOTESES.md)
 python3 src/experiencias.py --hipoteses > relatorio/HIPOTESES.md
 
-# Regenerar os cenários das experiências (cenarios/experiencias/)
+# Regenerar os cenários das experiências (cenarios_antigos/experiencias/)
 python3 src/gerar_cenarios.py
 ```
 
@@ -400,7 +421,8 @@ Corre os testes automáticos do motor e da apresentação sem abrir a janela.
 - `src/main.py` escolhe entre terminal e janela. Ambos usam `src/configuracao.py` para criar a simulação.
 - `src/gui/` contém os controlos, o desenho do mapa, as imagens e o histórico de cada missão.
 - `assets/` contém as folhas PNG usadas pela janela. Mantém esta pasta junto de `src/`.
-- `cenarios/` inclui os cenários JSON e as variantes das experiências.
+- `cenarios/` contém as novas demonstrações e os novos cenários personalizados.
+- `cenarios_antigos/` mantém os cenários anteriores e as variantes das experiências.
 - `testes/` contém os testes automáticos.
 - `relatorio/GUIA_RELATORIO.md` — tópicos obrigatórios do relatório/apresentação.
 - `PLANO_FASES.txt` — checklist por fases, em sequência, para uma pessoa desenvolver o projeto de ponta a ponta.

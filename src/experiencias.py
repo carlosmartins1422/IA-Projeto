@@ -27,7 +27,7 @@ from simulacao import Simulacao
 SEMENTES = tuple(range(1, 31))   # 30 repetições; a mesma semente em todas as variantes
 NIVEL_CONFIANCA = 0.95           # IC das diferenças emparelhadas (mesma semente)
 RAIZ = Path(__file__).resolve().parent.parent
-CENARIOS = RAIZ / "cenarios"
+CENARIOS = RAIZ / "cenarios_antigos"
 DESTINO = RAIZ / "relatorio" / "resultados"
 
 

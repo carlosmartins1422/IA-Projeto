@@ -43,6 +43,10 @@ class TestRecarga(unittest.TestCase):
         self.assertEqual(s.ambiente.estacoes["R1"]["drone_a_carregar"], d.id)
         s.passo()
         self.assertEqual(d.energia_atual, 21)
+        resumo = s.resultados()["drones"][d.id]
+        self.assertEqual(resumo["energia_consumida"], 4)
+        self.assertEqual(resumo["custos"], {"ativacao": 5, "voo": 2, "parado": 0.5, "recarga": 1})
+        self.assertEqual(resumo["custo"], 8.5)
         for _ in range(8):
             s.passo()
         self.assertEqual((d.energia_atual, d.estado, d.numero_recargas), (100, "disponivel", 1))
@@ -154,7 +158,7 @@ class TestRecarga(unittest.TestCase):
         self.assertEqual(s.alteracoes_do_passo, [(True, "Estação R1 voltou a estar disponível")])
 
     def test_cenario_recargas_travessia_e_retomada(self):
-        caminho = os.path.join(os.path.dirname(__file__), "..", "cenarios", "09_recargas.json")
+        caminho = os.path.join(os.path.dirname(__file__), "..", "cenarios_antigos", "09_recargas.json")
         s = Simulacao.carregar(caminho)
         s.executar(max_passos=4)
         d = s.drones["DR1"]

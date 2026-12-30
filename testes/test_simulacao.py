@@ -43,6 +43,61 @@ def sim(drones=(), intrusos=(), duracao=100, ambiente=None, perseguicao= False):
     return Simulacao(ambiente or mapa(), list(drones), list(intrusos), duracao, perseguicao=perseguicao)
 
 
+class TestClassificacao(unittest.TestCase):
+    def missao(self, valores=(100, 1)):
+        a = mapa()
+        for i, valor in enumerate(valores):
+            a.adicionar_bem(f"B{i}", "A", valor)
+        return sim([], [intruso("I1", "A"), intruso("I2", "D")], ambiente=a)
+
+    def test_quatro_resultados_por_quantidade_e_capturas(self):
+        for estados, bens, esperado in [
+                (("capturado", "capturado"), ["B0"], "sucesso total"),
+                (("fugido", "capturado"), [], "sucesso parcial"),
+                (("fugido", "fugido"), [], "sucesso parcial"),
+                (("fugido", "capturado"), ["B1"], "falhanço parcial"),
+                (("fugido", "capturado"), ["B0", "B1"], "falhanço")]:
+            with self.subTest(estados=estados, bens=bens):
+                s = self.missao()
+                for i, estado in zip(s.intrusos.values(), estados):
+                    i.estado = estado
+                    i.tempo_resolucao = 0
+                for bem in bens:
+                    s.ambiente.recolher_bem(bem, "A")
+                    s.intrusos["I1"].bens_recolhidos.append(bem)
+                r = s.resultados()
+                self.assertEqual(r["resultado"], esperado)
+                if estados[0] == "capturado":
+                    self.assertEqual(r["valor_recuperado"], 100)
+                    self.assertEqual(r["bens_protegidos"], 2)
+
+    def test_limite_de_tempo_separa_bens_em_posse_de_perdidos(self):
+        s = self.missao()
+        s.intrusos["I1"].estado = "fugido"
+        s.intrusos["I1"].tempo_resolucao = 0
+        s.ambiente.recolher_bem("B0", "A")
+        s.intrusos["I1"].bens_recolhidos.append("B0")
+        self.assertEqual(s.resultados()["resultado"], "em curso")
+        s.tempo = s.duracao_maxima
+        self.assertEqual(s.resultados()["resultado"], "falhanço parcial")
+        s.ambiente.recolher_bem("B1", "A")
+        s.intrusos["I2"].bens_recolhidos.append("B1")
+        r = s.resultados()
+        self.assertEqual(r["resultado"], "falhanço")
+        self.assertEqual((r["bens_perdidos"], r["bens_em_posse"], r["bens_protegidos"]), (1, 1, 0))
+        self.assertEqual((r["valor_perdido"], r["valor_em_posse"]), (100, 1))
+
+    def test_sem_bens_ou_sem_entradas(self):
+        s = self.missao(())
+        s.tempo = s.duracao_maxima
+        self.assertEqual(s.resultados()["resultado"], "sucesso parcial")
+        for i in s.intrusos.values():
+            i.estado = "capturado"
+            i.tempo_resolucao = 1
+        self.assertEqual(s.resultados()["resultado"], "sucesso total")
+        self.assertEqual(sim().resultados()["resultado"], "sucesso parcial")
+
+
 class TestObservacao(unittest.TestCase):
     def test_instante_zero_e_alcance_em_arestas(self):
         s = sim([drone("DR1", "A")])
@@ -174,7 +229,7 @@ class TestSentinela(unittest.TestCase):
 class TestAlvos(unittest.TestCase):
     def test_intercetor_termina_so_a_aresta_atual_apos_captura(self):
         estrategia = CoordenacaoCooperativa("bfs")
-        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "03_cooperacao.json"), estrategia)
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios_antigos", "03_cooperacao.json"), estrategia)
         s.executar(max_passos=2)
         self.assertEqual(s.drones["DR3"].alvo, "IN1")
         s.passo()
@@ -202,7 +257,7 @@ class TestAlvos(unittest.TestCase):
         self.assertIn(d.id, s.movimentos)
 
     def test_captura_no_corredor_limpa_alvo_no_mesmo_passo(self):
-        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios_antigos", "02_dinamico.json"))
         s.passo()
         self.assertIn("IN1", s.capturas_nas_arestas)
         self.assertNotIn("IN1", s.estrategia.velocidades_detetadas)
@@ -458,7 +513,7 @@ class TestEventos(unittest.TestCase):
         self.assertFalse(s.alteracoes_do_passo)
 
     def test_eventos_aparecem_antes_do_mapa_apenas_no_passo_certo(self):
-        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios_antigos", "02_dinamico.json"))
         s.passo()
         with redirect_stdout(StringIO()) as porta:
             s.passo(mostrar=True)
@@ -479,7 +534,7 @@ class TestEventos(unittest.TestCase):
         self.assertFalse(s.alteracoes_do_passo)
 
     def test_cenario_dinamico_carrega_os_eventos(self):
-        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", "02_dinamico.json"))
+        s = Simulacao.carregar(os.path.join(RAIZ, "cenarios_antigos", "02_dinamico.json"))
         self.assertEqual(len(s.eventos), 5)
 
 
@@ -636,6 +691,8 @@ class TestEnergiaECustos(unittest.TestCase):
         r = s.resultados()
         self.assertEqual(r["custo_total"], 0)
         self.assertEqual(r["drones_usados"], 0)
+        self.assertEqual(r["drones"]["DR1"]["energia_consumida"], 0)
+        self.assertFalse(any(r["drones"]["DR1"]["custos"].values()))
 
     def test_sem_energia_para_a_aresta_fica_parado(self):
         s = sim([drone("DR1", "A")])
@@ -660,10 +717,21 @@ class TestEnergiaECustos(unittest.TestCase):
         s.passo()                                  # 1 passo parado
         # 5 (ativação) + 2*1 (voo) + 0.5*1 (parado) + 1*0 (recargas)
         self.assertEqual(s.resultados()["custo_total"], 7.5)
+        d = s.resultados()["drones"]["DR1"]
+        self.assertEqual(d["custos"], {"ativacao": 5, "voo": 2, "parado": 0.5, "recarga": 0})
+        self.assertEqual(d["energia_consumida"], 6.5)
+
+    def test_consumo_limitado_a_bateria_restante(self):
+        d = drone("DR1", "A")
+        d.foi_ativado = True
+        d.energia_atual = 0.25
+        s = sim([d])
+        s.passo()
+        self.assertEqual(s.resultados()["drones"]["DR1"]["energia_consumida"], 0.25)
         
 
 class TestSementes(unittest.TestCase):
-    CENARIO = os.path.join(RAIZ, "cenarios", "02_dinamico.json")
+    CENARIO = os.path.join(RAIZ, "cenarios_antigos", "02_dinamico.json")
 
     def entradas(self, semente):
         s = Simulacao.carregar(self.CENARIO, semente=semente)
@@ -710,7 +778,7 @@ class TestRepetibilidade(unittest.TestCase):
 class TestCenarios(unittest.TestCase):
     def test_carregar_cenarios_json(self):
         for nome, n_drones, n_intrusos in [("01_basico.json", 1, 1), ("02_dinamico.json", 3, 2)]:
-            s = Simulacao.carregar(os.path.join(RAIZ, "cenarios", nome))
+            s = Simulacao.carregar(os.path.join(RAIZ, "cenarios_antigos", nome))
             self.assertEqual(len(s.drones), n_drones)
             self.assertEqual(len(s.intrusos), n_intrusos)
             self.assertGreater(s.duracao_maxima, 0)

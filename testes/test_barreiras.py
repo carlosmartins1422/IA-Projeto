@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agentes import Drone, Intruso
 from ambiente import Ambiente
-from gui.missao_gui import CENARIOS, Missao
+from gui.missao_gui import CENARIOS, CENARIOS_ANTIGOS, Missao
 from configuracao import criar
 from simulacao import Simulacao
 
@@ -39,6 +39,7 @@ class TestBarreiras(unittest.TestCase):
     def test_prazo_consumo_e_intervalo(self):
         self.ativar()
         self.assertEqual(self.d.energia_atual, 95)
+        self.assertEqual(self.s.resultados()["drones"]["DR1"]["energia_consumida"], 5)
         self.instante(4)
         self.assertNotIn("A", self.a.vizinhos("B"))
         self.assertIn("A", self.a.mapa_voo().vizinhos("B"))
@@ -118,7 +119,7 @@ class TestBarreiras(unittest.TestCase):
         self.assertFalse(self.a.barreiras_temporarias)
 
     def test_cenarios_sem_ativacao_externa(self):
-        for caminho in CENARIOS.rglob("*.json"):
+        for caminho in (*CENARIOS.glob("*.json"), *CENARIOS_ANTIGOS.rglob("*.json")):
             with self.subTest(cenario=caminho.name):
                 dados = json.loads(caminho.read_text(encoding="utf-8"))
                 self.assertFalse(any(b.get("ativa") for b in dados["barreiras"]))
@@ -129,7 +130,7 @@ class TestBarreiras(unittest.TestCase):
 
 class TestEscolhaBarreira(unittest.TestCase):
     def setUp(self):
-        self.s = criar(CENARIOS / "08_barreiras.json", "cooperativa", "astar", "referencia")
+        self.s = criar(CENARIOS_ANTIGOS / "08_barreiras.json", "cooperativa", "astar", "referencia")
         self.s.passo()
         self.s._atualizar_perseguicao()
         self.c = self.s.estrategia
@@ -171,7 +172,7 @@ class TestEscolhaBarreira(unittest.TestCase):
 
     def test_previsao_nao_altera_missao(self):
         def executar(prever):
-            s = criar(CENARIOS / "08_barreiras.json", "cooperativa", "astar", "referencia")
+            s = criar(CENARIOS_ANTIGOS / "08_barreiras.json", "cooperativa", "astar", "referencia")
             s.prever_barreiras = prever
             s.executar()
             return [(t, msg) for t, msg in s.registo if not msg.startswith("Proposta ")], [
@@ -180,7 +181,7 @@ class TestEscolhaBarreira(unittest.TestCase):
 
 
 class TestCooperativaComBarreiras(unittest.TestCase):
-    caminho = CENARIOS / "08_barreiras.json"
+    caminho = CENARIOS_ANTIGOS / "08_barreiras.json"
 
     def test_decisao_antes_da_partida_e_custo_unico(self):
         s = criar(self.caminho, "barreiras", "astar", "referencia")

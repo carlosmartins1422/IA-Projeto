@@ -9,7 +9,7 @@ from procura import PESO_PADRAO, validar_peso
 from configuracao import HEURISTICAS, ALGORITMOS, INFORMADOS
 
 from .mapa_gui import (Mapa, fonte, BG, CARD, MAPA, BORDA, TEXTO, MUTED,
-                      MINT, AZUL, VERMELHO, OURO, CIANO, VERDE, LILAS, cor_agente, CORES_COBERTURA)
+                      MINT, AZUL, VERMELHO, LARANJA, OURO, CIANO, VERDE, LILAS, cor_agente, CORES_COBERTURA)
 from .graficos import Graficos, imagem_agente
 from .elementos_gui import Elementos, PainelElementos, ResumoCenario
 from .agentes_gui import (FormularioDrone, FormularioIntruso, MapaCriacao,
@@ -20,6 +20,12 @@ from .missao_gui import MAPAS_CRIACAO, previsualizar_mapa, quantidade_agentes, c
 
 BOTAO = "#20334b"
 SELECAO = "#1b3947"
+CORES_RESULTADO = {
+    "falhanço": VERMELHO,
+    "falhanço parcial": LARANJA,
+    "sucesso parcial": OURO,
+    "sucesso total": VERDE,
+}
 
 
 def texto(pai, valor, tamanho=13, cor=TEXTO, forte=False, mono=False, **kw):
@@ -124,13 +130,13 @@ class Interface:
         for p in cenarios():
             nome = nome_cenario(p)
             if nome in self.ficheiros:
-                nome = str(p.relative_to(CENARIOS))
+                nome = str(p.relative_to(CENARIOS.parent))
             self.ficheiros[nome] = p
         if caminho not in self.ficheiros.values():
             self.ficheiros[str(caminho)] = caminho
         indice_cenario = list(self.ficheiros.values()).index(caminho)
         self.modos = {"Cooperativa": "cooperativa", "Direta": "direta",
-                      "Coop. + barreiras": "barreiras"}
+                      "Coop. + barreiras": "barreiras", "Coop. económica": "economica"}
         self.algoritmos = {nome: chave for chave, nome in ALGORITMOS.items()}
         configs = [
             ("cenario","Cenário",list(self.ficheiros),indice_cenario,3),
@@ -740,7 +746,7 @@ class Interface:
             self.ativo=False
         self.metricas.configure(text=f"Capturados  {r['capturados']}     Fugiram  {r['fugidos']}     Custo  {r['custo_total']:g}")
         estado = r["resultado"].upper() if fim else "EM CURSO" if self.ativo else "EM PAUSA" if s.tempo else "PRONTO"
-        self.estado.configure(text="●  "+estado,fg=OURO if fim else MINT)
+        self.estado.configure(text="●  "+estado,fg=CORES_RESULTADO[r["resultado"]] if fim else MINT)
         self.play.configure(text="↻  Repetir" if fim else "Ⅱ  Pausa" if self.ativo else "▶  Retomar" if s.tempo else "▶  Iniciar")
         self.voltar.configure(state="normal" if s.tempo else "disabled")
         self.seguinte.configure(state="disabled" if fim else "normal")
@@ -867,6 +873,46 @@ class Interface:
         if self.ativo:
             self.timer=self.raiz.after(round(intervalo*1000),self.avancar)
 
+    def _painel_custos(self, pai, drones, fim):
+        painel = tk.Frame(pai, bg=MAPA, padx=16, pady=14)
+        painel.pack(side="right", fill="y", padx=(0, 20))
+        topo = tk.Frame(painel, bg=MAPA)
+        topo.pack(fill="x", pady=(0, 12))
+        texto(topo, "Custos por drone", 15, TEXTO, True).pack(side="left")
+        escolha = ttk.Combobox(topo, values=list(drones), state="readonly", width=10)
+        escolha.pack(side="right", padx=(18, 0))
+        escolha.set(self.foco if self.foco in drones else next(iter(drones)))
+        corpo = tk.Frame(painel, bg=MAPA)
+        corpo.pack(fill="x")
+        corpo.columnconfigure(1, weight=1, minsize=95)
+
+        def linha(i, nome, valor, calculo="", cor=TEXTO):
+            texto(corpo, nome, 13, cor, True).grid(row=i, column=0, sticky="w", pady=6)
+            texto(corpo, calculo, 12, MUTED).grid(row=i, column=1, padx=8)
+            texto(corpo, valor, 13, cor, True, True).grid(row=i, column=2, sticky="e")
+
+        def atualizar_drone(evento=None):
+            for widget in corpo.winfo_children():
+                widget.destroy()
+            ident = escolha.get()
+            d = drones[ident]
+            drone = self.missao.sim.drones[ident]
+            custos = d["custos"]
+            linha(0, "Ativação", f"{custos['ativacao']:g}", "1 vez" if drone.foi_ativado else "Inativo")
+            linha(1, "Voo", f"{custos['voo']:g}", f"{d['passos_movimento']} × {drone.custo_voo:g}")
+            linha(2, "Parado", f"{custos['parado']:g}", f"{d['passos_parado']} × {drone.custo_parado:g}")
+            linha(3, "Recarga", f"{custos['recarga']:g}", f"{d['recargas']} × {drone.custo_recarga:g}")
+            tk.Frame(corpo, bg=BORDA, height=1).grid(row=4, columnspan=3, sticky="ew", pady=5)
+            linha(5, "Custo total", f"{d['custo']:g}", cor=MINT)
+            linha(6, "Energia consumida", f"{d['energia_consumida']:g}")
+            linha(7, "Bateria final" if fim else "Bateria atual",
+                  f"{d['energia_final']:g}/{d['energia_max']:g}", cor=CIANO)
+
+        escolha.bind("<<ComboboxSelected>>", atualizar_drone)
+        atualizar_drone()
+        texto(painel, "Os passos em recarga contam como tempo parado.",
+              12, MUTED, wraplength=285, justify="left").pack(anchor="w", pady=(12, 0))
+
     def resultados(self):
         self.pausar()
         r=self.missao.sim.resultados()
@@ -874,9 +920,19 @@ class Interface:
         janela.title("Resultados da missão")
         janela.configure(bg=CARD)
         janela.transient(self.raiz)
-        titulo = r["resultado"].capitalize() if self.missao.sim.terminou() else "Balanço parcial"
-        texto(janela,titulo,21,MINT,True).pack(anchor="w",padx=22,pady=16)
-        dados=[("Tempo simulado",r["duracao"]),("Intrusos que já entraram",r["total_intrusos"]),
+        fim = self.missao.sim.terminou()
+        titulo = r["resultado"].capitalize() if fim else "Balanço parcial"
+        cor = CORES_RESULTADO[r["resultado"]] if fim else MINT
+        texto(janela,titulo,21,cor,True).pack(anchor="w",padx=22,pady=12)
+        corpo = tk.Frame(janela, bg=CARD)
+        corpo.pack(fill="both", expand=True)
+        resumo = tk.Frame(corpo, bg=CARD)
+        resumo.pack(side="left", fill="both", expand=True)
+        if r["drones"]:
+            self._painel_custos(corpo, r["drones"], fim)
+        dados=[("Bens protegidos",f"{r['bens_protegidos']} / {r['total_bens']}"),
+               ("Bens perdidos",r["bens_perdidos"]),("Bens com intrusos ativos",r["bens_em_posse"]),
+               ("Tempo simulado",r["duracao"]),("Intrusos que já entraram",r["total_intrusos"]),
                ("Capturados",r["capturados"]),("Fugiram",r["fugidos"]),("Por resolver",r["nao_resolvidos"]),
                ("Taxa de captura",f"{r['taxa_captura']:.1%}" if r["taxa_captura"] is not None else "—"),
                ("Tempo médio até captura",r["tempo_captura_medio"]),("Custo total",r["custo_total"]),
@@ -884,8 +940,8 @@ class Interface:
                ("Valor perdido",r["valor_perdido"]),("Valor recuperado",r["valor_recuperado"]),
                ("Procuras dos drones",r["pesquisas"]),("Nós expandidos nessas procuras",r["nos_explorados"])]
         for nome,valor in dados:
-            par=tk.Frame(janela,bg=CARD)
-            par.pack(fill="x",padx=22,pady=4)
+            par=tk.Frame(resumo,bg=CARD)
+            par.pack(fill="x",padx=22,pady=2)
             texto(par,nome,13,MUTED).pack(side="left")
             fmt="—" if valor is None else f"{valor:.2f}" if isinstance(valor,float) else str(valor)
             texto(par,fmt,13,TEXTO,True).pack(side="right",padx=(55,0))

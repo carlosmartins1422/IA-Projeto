@@ -15,7 +15,7 @@ from procura import (bfs, dfs, a_estrela, weighted_astar, custo_uniforme, gulosa
                      custo_aresta, custo_caminho, registo_gui)
 from heuristicas import heuristica_referencia
 
-CENARIO_BASICO = os.path.join(os.path.dirname(__file__), "..", "cenarios", "01_basico.json")
+CENARIO_BASICO = os.path.join(os.path.dirname(__file__), "..", "cenarios_antigos", "01_basico.json")
 
 
 # Construtores de mapas pequenos

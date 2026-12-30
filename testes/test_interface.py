@@ -4,11 +4,43 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from gui.missao_gui import CENARIOS, Missao, criar, disposicao, presentes, info_drone, nivel_cobertura, nome_agente
+from gui.missao_gui import CENARIOS, CENARIOS_ANTIGOS, Missao, criar, disposicao, presentes, info_drone, nivel_cobertura, nome_agente
 from procura import registo_gui
 
 
 class TestInterface(unittest.TestCase):
+    def test_economica_no_terminal_e_na_janela(self):
+        from coordenacao import CooperativaEconomica
+        args = CENARIOS_ANTIGOS / "03_cooperacao.json", "economica", "astar", "referencia"
+        terminal = criar(*args)
+        janela = Missao(*args)
+        self.assertIsInstance(janela.sim.estrategia, CooperativaEconomica)
+        self.assertFalse(janela.sim.estrategia.controla_barreiras)
+        terminal.executar()
+        while janela.avancar():
+            pass
+        self.assertEqual(terminal.registo, janela.sim.registo)
+        self.assertEqual(terminal.resultados()["drones"], janela.sim.resultados()["drones"])
+
+    def test_percursos_do_exemplo_1_4(self):
+        for algoritmo, percurso, passos, consumo, custo in [
+                ("dfs", ["F", "D", "C", "B", "A"], 4, 8, 13),
+                ("astar", ["F", "E", "A"], 3, 10, 11)]:
+            with self.subTest(algoritmo=algoritmo):
+                m = Missao(CENARIOS / "01_tempo_energia_custo.json", "direta", algoritmo, "referencia")
+                inicial = m.sim.drones["DR1"]
+                visitados = [inicial.posicao]
+                while m.avancar():
+                    no = m.sim.drones["DR1"].posicao
+                    if no != visitados[-1]:
+                        visitados.append(no)
+                r = m.sim.resultados()
+                self.assertEqual(visitados, percurso)
+                self.assertEqual(r["duracao"], passos)
+                self.assertEqual(inicial.energia_atual - r["drones"]["DR1"]["energia_final"], consumo)
+                self.assertEqual(r["custo_total"], custo)
+                self.assertEqual(r["capturados"], 1)
+
     def test_rascunho_intrusos(self):
         from agentes import Intruso
         from gui.agentes_gui import novo_intruso, validar_intruso
@@ -88,7 +120,7 @@ class TestInterface(unittest.TestCase):
 
 
     def test_nomes_intrusos(self):
-        sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
+        sim = Missao(CENARIOS_ANTIGOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
         self.assertEqual(nome_agente(sim.intrusos["IN1"]), "IN1 - Recolhedor")
         self.assertEqual(nome_agente(sim.intrusos["IN2"]), "IN2 - Oportunista")
         sim.intrusos["IN1"].bens_recolhidos.append("BEM1")
@@ -101,7 +133,7 @@ class TestInterface(unittest.TestCase):
             self.assertEqual(nivel_cobertura(7, ultima), nivel)
 
     def test_cobertura_ao_recuar(self):
-        m = Missao(CENARIOS / "12_explorador.json", "cooperativa", "astar", "referencia")
+        m = Missao(CENARIOS_ANTIGOS / "12_explorador.json", "cooperativa", "astar", "referencia")
         def cobertura(no):
             return nivel_cobertura(m.sim.tempo, m.sim.ultima_observacao[no])
         self.assertEqual(cobertura("B1"), "Agora")
@@ -123,13 +155,13 @@ class TestInterface(unittest.TestCase):
         ]
         for nome, tempo, acao, destino in casos:
             with self.subTest(cenario=nome):
-                m = Missao(CENARIOS / f"{nome}.json", "cooperativa", "astar", "referencia")
+                m = Missao(CENARIOS_ANTIGOS / f"{nome}.json", "cooperativa", "astar", "referencia")
                 for _ in range(tempo):
                     m.avancar()
                 self.assertEqual(info_drone(m.sim, m.sim.drones["DR1"]), (acao, destino))
 
     def test_patrulha_interrompida_e_retomada(self):
-        m = Missao(CENARIOS / "12_explorador.json", "cooperativa", "astar", "referencia")
+        m = Missao(CENARIOS_ANTIGOS / "12_explorador.json", "cooperativa", "astar", "referencia")
         for _ in range(23):
             m.avancar()
         self.assertEqual(info_drone(m.sim, m.sim.drones["DR1"]), ("Perseguir: IN1", None))
@@ -140,7 +172,7 @@ class TestInterface(unittest.TestCase):
     def test_equivalencia_terminal(self):
         for alg in ("bfs", "dfs", "ucs", "gulosa", "astar", "wastar"):
             with self.subTest(algoritmo=alg):
-                args = CENARIOS / "03_cooperacao.json", "cooperativa", alg, "risco", 4
+                args = CENARIOS_ANTIGOS / "03_cooperacao.json", "cooperativa", alg, "risco", 4
                 terminal = criar(*args)
                 terminal.executar()
                 janela = Missao(*args)
@@ -156,7 +188,7 @@ class TestInterface(unittest.TestCase):
                 self.assertTrue(any(procuras for _, procuras in janela.historico))
 
     def test_rever_passo(self):
-        janela = Missao(CENARIOS / "02_dinamico.json", "direta", "astar", "referencia", 4)
+        janela = Missao(CENARIOS_ANTIGOS / "02_dinamico.json", "direta", "astar", "referencia", 4)
         self.assertTrue(janela.avancar())
         passo = janela.sim
         janela.recuar()
@@ -166,7 +198,7 @@ class TestInterface(unittest.TestCase):
         self.assertIs(janela.sim, passo)
 
     def test_observacao_ao_recuar(self):
-        m = Missao(CENARIOS / "08_barreiras.json", "barreiras", "astar", "referencia")
+        m = Missao(CENARIOS_ANTIGOS / "08_barreiras.json", "barreiras", "astar", "referencia")
         inicial = m.sim.ultima_observacao.copy()
         m.avancar()
         self.assertEqual(m.sim.ultima_observacao["A1"], 1)
@@ -176,7 +208,7 @@ class TestInterface(unittest.TestCase):
 
     def test_salas_e_entradas(self):
         for nome in ("01_basico", "06_novo_intruso"):
-            sim = Missao(CENARIOS / (nome + ".json"), "direta", "bfs", "referencia").sim
+            sim = Missao(CENARIOS_ANTIGOS / (nome + ".json"), "direta", "bfs", "referencia").sim
             pontos = disposicao(sim.ambiente)
             self.assertEqual(set(pontos), set(sim.ambiente.grafo))
             self.assertEqual(len(set(pontos.values())), len(pontos))
@@ -201,7 +233,7 @@ class TestGraficos(unittest.TestCase):
 
     def test_intrusos_mantem_perfil_apos_recolha(self):
         from gui.graficos import imagem_agente, VISTAS_INTRUSOS
-        sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
+        sim = Missao(CENARIOS_ANTIGOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
         for ident, perfil in (("IN1", "ambicioso"), ("IN2", "apressado")):
             sim.intrusos[ident].perfil = perfil
             self.assertEqual(imagem_agente(sim, ident), perfil)
@@ -211,13 +243,13 @@ class TestGraficos(unittest.TestCase):
 
     def test_imagens_dos_quatro_perfis(self):
         from gui.graficos import imagem_agente
-        sim = Missao(CENARIOS / "14_quatro_perfis.json", "cooperativa", "astar", "referencia").sim
+        sim = Missao(CENARIOS_ANTIGOS / "14_quatro_perfis.json", "cooperativa", "astar", "referencia").sim
         self.assertEqual([imagem_agente(sim, f"DR{i}") for i in range(1, 5)],
                          ["sentinela", "guarda", "perimetral", "explorador"])
 
     def test_estados_dos_agentes(self):
         from gui.graficos import imagem_agente
-        sim = Missao(CENARIOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
+        sim = Missao(CENARIOS_ANTIGOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
         self.assertEqual(imagem_agente(sim, "DR1"), "sentinela")
         sim.passo()
         self.assertEqual(imagem_agente(sim, "DR1"), "a_carregar")
@@ -238,7 +270,7 @@ class TestDirecoes(unittest.TestCase):
             self.assertEqual(direcao((0, 0), destino), indice)
 
     def test_travessia_curva_e_historico(self):
-        m = Missao(CENARIOS / "03_cooperacao.json", "cooperativa", "bfs", "referencia")
+        m = Missao(CENARIOS_ANTIGOS / "03_cooperacao.json", "cooperativa", "bfs", "referencia")
         self.assertEqual(m.rumos, {})
         m.avancar()
         self.assertEqual(m.rumos["DR1"], ("C2", "B2"))
@@ -258,7 +290,7 @@ class TestIntegracao(unittest.TestCase):
         from unittest.mock import patch, Mock
         import main
         gui = Mock()
-        argv = ["main.py", "--gui", "cenarios/03_cooperacao.json", "direta",
+        argv = ["main.py", "--gui", "cenarios_antigos/03_cooperacao.json", "direta",
                 "bfs", "risco", "--semente", "0"]
         with patch.dict(sys.modules, {"tkinter": Mock(), "gui.interface": gui}), patch.object(sys, "argv", argv):
             main.main()
@@ -269,7 +301,7 @@ class TestIntegracao(unittest.TestCase):
         from io import StringIO
         from unittest.mock import patch
         import main
-        argv = ["main.py", str(CENARIOS / "01_basico.json"), "--silencioso"]
+        argv = ["main.py", str(CENARIOS_ANTIGOS / "01_basico.json"), "--silencioso"]
         with patch.dict(sys.modules, {"tkinter": None}), patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as texto:
             main.main()
         self.assertIn("Estratégia: direta", texto.getvalue())
@@ -278,7 +310,7 @@ class TestIntegracao(unittest.TestCase):
 
 class TestCoordenadas(unittest.TestCase):
     def test_salas_do_cenario_basico(self):
-        sim = Missao(CENARIOS / "01_basico.json", "direta", "bfs", "referencia").sim
+        sim = Missao(CENARIOS_ANTIGOS / "01_basico.json", "direta", "bfs", "referencia").sim
         self.assertEqual(disposicao(sim.ambiente)["CorredorA"], (2, 0.35))
         self.assertEqual(disposicao(sim.ambiente)["Saida"], (4, 1))
 

@@ -1,5 +1,6 @@
 """Criação de missões partilhada pelo terminal e pela interface gráfica."""
-from coordenacao import PerseguicaoDireta, CoordenacaoCooperativa, CooperativaComBarreiras
+from coordenacao import (PerseguicaoDireta, CoordenacaoCooperativa,
+                         CooperativaComBarreiras, CooperativaEconomica)
 from simulacao import Simulacao
 from procura import PESO_PADRAO
 
@@ -7,6 +8,7 @@ ESTRATEGIAS = {
     "direta": PerseguicaoDireta,
     "cooperativa": CoordenacaoCooperativa,
     "barreiras": CooperativaComBarreiras,
+    "economica": CooperativaEconomica,
 }
 ALGORITMOS = {"bfs": "BFS", "dfs": "DFS", "ucs": "UCS", "gulosa": "Gulosa", "astar": "A*", "wastar": "Weighted A*"}
 INFORMADOS = ("astar", "gulosa", "wastar")

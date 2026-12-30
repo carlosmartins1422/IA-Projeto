@@ -66,6 +66,13 @@ class Drone:
         self.passos_parado = 0
         self.numero_recargas = 0
         self.foi_ativado = False
+        self.energia_consumida = 0
+
+    def gastar_energia(self, quantidade):
+        """Acumula o consumo real, mesmo que a bateria seja recarregada depois."""
+        gasto = min(self.energia_atual, quantidade)
+        self.energia_atual -= gasto
+        self.energia_consumida += gasto
 
 
 PERFIS = {
