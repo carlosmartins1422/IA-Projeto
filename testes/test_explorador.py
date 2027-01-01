@@ -41,13 +41,13 @@ class TestExplorador(unittest.TestCase):
         self.d.velocidade = 1
         self.assertEqual(destino_explorador(a, self.d, vistos, 0), "C")
 
-    def test_barreira_bloqueia_visao_mas_permite_voo(self):
+    def test_explorador_observa_c_a_partir_de_b_mesmo_com_barreira(self):
         a = Ambiente()
         a.adicionar_ligacao("A1", "B")
         a.adicionar_ligacao("B", "C")
         a.adicionar_barreira("B", "C", True)
         vistos = {"A1": 0, "B": 0, "C": None}
-        self.assertEqual(destino_explorador(a, self.d, vistos, 0), "C")
+        self.assertEqual(destino_explorador(a, self.d, vistos, 0), "B")
         a.alterar_barreira("B", "C", False)
         self.assertEqual(destino_explorador(a, self.d, vistos, 0), "B")
 

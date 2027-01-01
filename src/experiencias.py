@@ -313,7 +313,7 @@ def experiencia_comparacao():
             })
 
     perfis = []
-    for perfil in ("recolhedor", "oportunista"):
+    for perfil in ("recolhedor", "cauteloso"):
         cenario = f"experiencias/perfil_{perfil}.json"
         for modo in ("direta", "cooperativa"):
             for semente in SEMENTES:
@@ -828,12 +828,12 @@ def escrever_resultados(r1, r2, r3, destino, caminho_relatorio,
         linhas += [
             "## Comparação exploratória — perfis de intrusos",
             "",
-            "Cenários `perfil_recolhedor.json` e `perfil_oportunista.json`, "
+            "Cenários `perfil_recolhedor.json` e `perfil_cauteloso.json`, "
             "A* com heurística de referência, 30 sementes.",
             "",
         ]
         tabela = []
-        for perfil in ("recolhedor", "oportunista"):
+        for perfil in ("recolhedor", "cauteloso"):
             for modo in ("direta", "cooperativa"):
                 registos = [l for l in comparacao_perfis
                             if l["perfil"] == perfil and l["estrategia"] == modo]

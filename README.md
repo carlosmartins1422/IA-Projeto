@@ -51,7 +51,7 @@ O modo de terminal e as experiências funcionam sem Tkinter.
 
 ### Cenário 01 — Tempo, energia e custo operacional
 
-Para comparar os percursos, usa a estratégia direta e deixa a semente em branco.
+Para repetir o exemplo da secção 1.4, usa a estratégia direta e deixa a semente em branco.
 Avança com Enter e compara os dois caminhos de F até A.
 
 ```bash
@@ -69,6 +69,22 @@ dos vizinhos leva o drone pelo ramo superior. O intruso recolhe o bem e é captu
 na ligação A–B no passo 4. Com A*, o drone chega a A a tempo de impedir a recolha.
 O ramo inferior é mais longo, mas exige menos passos porque o tempo de cada aresta
 é arredondado por excesso.
+
+### Cenário 02 — Algoritmos de procura
+
+O DR1 parte de A e o IN1 fica imóvel em L. Com `parametros.exercicio_procura` ativo,
+a posição do intruso é fixa mesmo com semente e o drone segue o percurso calculado
+no instante inicial. Cada ligação demora tantos passos quanto o seu comprimento.
+
+```bash
+python3 src/main.py --gui cenarios/02_algoritmos_procura.json direta astar referencia
+python3 src/main.py cenarios/02_algoritmos_procura.json --comparar
+```
+
+No separador **Procuras**, compara a ordem de expansão com o percurso a azul.
+Com a heurística de referência, a UCS e o A* chegam em 13 passos, mas expandem
+11 e 4 nós, respetivamente. O Weighted A* com peso 1,5 também expande 4 nós
+e demora 15 passos.
 
 ### Mapas fora da grelha
 
@@ -93,11 +109,11 @@ Só as arestas definem as ligações e os custos. O cenário 01 mostra um exempl
 No criador de cenários ou no campo `perfil` de cada intruso no JSON, escolhe entre:
 
 - `recolhedor` procura o melhor valor por passo e recolhe até dois bens.
-- `oportunista` evita drones, procura um bem e pode desistir se detetar perigo próximo.
-- `ambicioso` procura o bem acessível mais valioso, até três bens. Em empate prefere o que demora menos tempo a alcançar.
+- `cauteloso` evita drones, procura um bem e pode desistir se detetar perigo próximo.
+- `ganancioso` procura o bem acessível mais valioso, até três bens. Em empate prefere o que demora menos tempo a alcançar.
 - `apressado` escolhe um único bem que minimize a soma dos tempos até ao bem e daí até à saída acessível mais próxima.
 
-O Ambicioso e o Apressado ignoram os drones e só recolhem o bem escolhido. Usam A* com a velocidade do intruso e voltam a planear após a recolha.
+O Ganancioso e o Apressado ignoram os drones e só recolhem o bem escolhido. Usam A* com a velocidade do intruso e voltam a planear após a recolha.
 
 ### Perfis dos drones
 
@@ -232,6 +248,12 @@ Estes tempos correspondem ao comando acima, sem semente adicional.
 
 ### Barreiras temporárias
 
+Os drones veem e voam por cima das barreiras ativas. Para os intrusos, a
+barreira bloqueia a visão e a passagem. Uma porta fechada bloqueia ambas
+para todos os agentes. O alcance conta arestas, independentemente do comprimento.
+Na interface, **Alcance** usa o mapa do agente selecionado e **Cobertura**
+mostra as observações da equipa de drones.
+
 O drone precisa de ter pelo menos uma extremidade da barreira ao alcance.
 Cada drone controla uma barreira de cada vez. Em `parametros` do cenário,
 `consumo_barreira` define o gasto de bateria (5), `duracao_barreira` o prazo
@@ -244,6 +266,17 @@ de evacuação. As barreiras começam livres e são controladas exclusivamente
 pelos drones. Os cenários definem a sua localização e podem agendar eventos
 de portas e de recarga. As estratégias direta e cooperativa mantêm as barreiras livres.
 
+### Reforço da perseguição no cenário 14
+
+Na cooperativa e na cooperativa com barreiras, quando só resta um intruso ativo
+e a equipa o observa, um drone cobre a saída prevista se chegar a tempo e os
+restantes disponíveis perseguem o intruso. Se apenas houver um drone disponível,
+este persegue. As travessias em curso e a prioridade da recarga mantêm-se.
+A económica continua a atribuir um perseguidor por alvo e um intercetor por saída.
+
+Com A* de referência e sem semente, em T8 da cooperativa com barreiras o DR2
+já segue de B2 para C2. O DR3 espera em C5 e captura o IN3 em T12.
+
 ### Cooperativa com barreiras no cenário 08
 
 ```bash
@@ -254,10 +287,8 @@ python3 src/main.py cenarios_antigos/08_barreiras.json --comparar
 Seleciona **Coop. + barreiras** na janela para executar a melhor proposta antes
 das partidas de cada passo. A estratégia funciona mesmo sem `prever_barreiras`.
 Com A* de referência e sem semente, o DR2 ativa B3–B4 em T1. O mapa seguinte
-mostra o bloqueio. Em T4, o IN1 já segue para C3 e o DR2 liberta B3–B4
-antes do prazo de T6. A reabertura aparece no mapa de T5.
-O DR1 ativa B4–B5 em T9 e o DR2
-captura o IN1 em T11. A captura liberta a segunda barreira.
+mostra o bloqueio. O DR2 também persegue o IN1 e captura-o em T4 no corredor
+B3–C3. A captura liberta a barreira antes do prazo de T6.
 
 Antes de planear os movimentos, a equipa verifica se abrir cada barreira
 anteciparia a fuga do alvo observado. Basta um passo de atraso para manter
@@ -421,7 +452,7 @@ Corre os testes automáticos do motor e da apresentação sem abrir a janela.
 - `src/main.py` escolhe entre terminal e janela. Ambos usam `src/configuracao.py` para criar a simulação.
 - `src/gui/` contém os controlos, o desenho do mapa, as imagens e o histórico de cada missão.
 - `assets/` contém as folhas PNG usadas pela janela. Mantém esta pasta junto de `src/`.
-- `cenarios/` contém as novas demonstrações e os novos cenários personalizados.
+- `cenarios/` contém as novas demonstrações do relatório e os novos cenários personalizados.
 - `cenarios_antigos/` mantém os cenários anteriores e as variantes das experiências.
 - `testes/` contém os testes automáticos.
 - `relatorio/GUIA_RELATORIO.md` — tópicos obrigatórios do relatório/apresentação.

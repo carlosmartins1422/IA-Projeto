@@ -1,0 +1,45 @@
+{
+  "_descricao": "Ponto 2.5. Comparar as quatro estratégias com A* de referência e sem semente. A porta fechada obriga o DR1 a passar por A5. Sem a barreira, o IN1 foge por B6 com o bem no passo 7. Com a barreira B3-B4 ativa, o desvio por C3 e C4 permite ao DR1 capturá-lo em B5 no passo 10.",
+  "id": "portas_e_barreiras",
+  "nivel": "medio",
+  "mapa": {
+    "nos": ["A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "C3", "C4", "C5"],
+    "arestas": [
+      {"origem": "A4", "destino": "A5", "comprimento": 3},
+      {"origem": "A4", "destino": "B4", "comprimento": 1},
+      {"origem": "A5", "destino": "B5", "comprimento": 5},
+      {"origem": "B1", "destino": "B2", "comprimento": 1},
+      {"origem": "B2", "destino": "B3", "comprimento": 4},
+      {"origem": "B3", "destino": "B4", "comprimento": 2},
+      {"origem": "B4", "destino": "B5", "comprimento": 1},
+      {"origem": "B5", "destino": "B6", "comprimento": 1},
+      {"origem": "B3", "destino": "C3", "comprimento": 3},
+      {"origem": "C3", "destino": "C4", "comprimento": 2},
+      {"origem": "C4", "destino": "B4", "comprimento": 2},
+      {"origem": "C4", "destino": "C5", "comprimento": 2},
+      {"origem": "C5", "destino": "B5", "comprimento": 2}
+    ]
+  },
+  "portas": [{"origem": "A4", "destino": "B4", "aberta": true}],
+  "barreiras": [{"origem": "B3", "destino": "B4"}],
+  "bens": [{"id": "BEM1", "local": "B2", "valor": 100}],
+  "saidas": ["B6"],
+  "entradas": ["B1"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1", "posicao": "A4", "perfil": "sentinela", "velocidade": 1,
+      "alcance_deteccao": 5, "energia_atual": 100, "energia_max": 100,
+      "consumo_movimento": 1, "consumo_parado": 0.5, "taxa_recarga": 10,
+      "custo_ativacao": 5, "custo_voo": 2, "custo_parado": 0.5, "custo_recarga": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "B1", "perfil": "recolhedor", "velocidade": 2, "tempo_entrada": 1}
+  ],
+  "eventos": [
+    {"tempo": 1, "tipo": "porta", "origem": "A4", "destino": "B4", "aberta": false},
+    {"tempo": 6, "tipo": "porta", "origem": "A4", "destino": "B4", "aberta": true}
+  ],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 30}
+}

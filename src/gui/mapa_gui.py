@@ -84,6 +84,7 @@ class Mapa(tk.Canvas):
             self.configure(cursor="fleur")
         if self.arrastou:
             self.scan_dragto(e.x, e.y, gain=1)
+            self.desenhar_eixos()
 
     def repor(self):
         self.zoom = 1
@@ -106,6 +107,7 @@ class Mapa(tk.Canvas):
         self.desenhar(self.sim, self.foco, self.opcoes, self.procura)
         self.xview_moveto((self.mx + px*zoom - x) / self.largura)
         self.yview_moveto((self.my + py*zoom - y) / self.altura)
+        self.desenhar_eixos()
 
     def clique(self, e):
         self.configure(cursor="")
@@ -158,6 +160,24 @@ class Mapa(tk.Canvas):
     def rotulo(self, x, y, texto, cor, **kw):
         self.create_text(x,y,text=texto,fill=cor,font=fonte(11,True,True),**kw)
 
+    def desenhar_eixos(self):
+        """Manter as coordenadas nas margens visíveis, mesmo ao ampliar e arrastar."""
+        self.delete("eixos")
+        if not self.pontos or not self.grade:
+            return
+        esquerda, topo = self.canvasx(0), self.canvasy(0)
+        largura, altura = self.winfo_width(), self.winfo_height()
+        for i in range(self.n_colunas):
+            x = self.mx + i * self.dx
+            if 30 <= x - esquerda < largura:
+                self.create_rectangle(x-13, topo+3, x+13, topo+21, fill=MAPA, outline="", tags="eixos")
+                self.rotulo(x, topo+12, str(self.primeira_coluna+i), MUTED, tags="eixos")
+        for i in range(self.n_linhas):
+            y = self.my + i * self.dy
+            if 22 <= y - topo < altura:
+                self.create_rectangle(esquerda+8, y-9, esquerda+26, y+9, fill=MAPA, outline="", tags="eixos")
+                self.rotulo(esquerda+17, y, chr(self.primeira_linha+i), MUTED, tags="eixos")
+
     def desenhar(self, sim, foco, opcoes, procura=None):
         self.delete("all")
         self.obstaculos = []
@@ -181,7 +201,12 @@ class Mapa(tk.Canvas):
         if grade and nx >= 10:
             mx, my = 45, 37
         margem = 40 if grade else 66
-        if not grade:
+        if grade:
+            # Uma grelha pode começar depois de A1 e ter linhas ou colunas vazias.
+            self.primeira_coluna, self.primeira_linha = x0 + 1, ord("A") + y0
+            self.n_colunas, self.n_linhas = nx + 1, ny + 1
+            layout = {no: (x-x0, y-y0) for no, (x, y) in layout.items()}
+        else:
             # Distribuir os nós pela janela sem depender das unidades do JSON.
             colunas, linhas = len(set(xs)), len(set(ys))
             if colunas >= 8 and linhas >= 6:
@@ -207,12 +232,7 @@ class Mapa(tk.Canvas):
         self.tam_porta = min(52, max(18, espaco * .39))
         obter = self.graficos.obter
         self.pontos = pts = {n:(mx+px*dx,my+py*dy) for n,(px,py) in layout.items()}
-        if grade:
-            for n,(x,y) in pts.items():
-                if layout[n][1] == 0:
-                    self.rotulo(x,12,n[1:],MUTED)
-                if layout[n][0] == 0:
-                    self.rotulo(17,y,n[0],MUTED)
+        self.dx, self.dy = dx, dy
         # Um muro indica que o grafo não tem ligação entre células vizinhas.
         if grade:
             por_posicao = {p:n for n,p in layout.items()}
@@ -272,7 +292,7 @@ class Mapa(tk.Canvas):
                             cx += distancia
                         else:
                             cy += distancia
-                    elif not grade and colunas >= 8 and x == X:
+                    elif not grade and (colunas >= 8 or sim.exercicio_procura) and x == X:
                         # O nome do nó superior ocupa o centro da ligação vertical.
                         cx += 21
                     self.create_oval(cx-8,cy-8,cx+8,cy+8,fill=MAPA,outline="")
@@ -305,6 +325,8 @@ class Mapa(tk.Canvas):
             if opcoes["perigo"]:
                 risco.update(perigo(sim,k))
         bens = {b["local"] for b in a.bens.values() if b["disponivel"]}
+        ocupados = {ag.posicao for k, ag in ativos.items() if k not in sim.movimentos}
+        self.bens_laterais = bens & (ocupados | set(a.saidas) | {r["local"] for r in a.estacoes.values()})
         postos = {r["local"]:r for r in a.estacoes.values()}
         destino_patrulha = None
         if foco in sim.drones and not procura:
@@ -329,7 +351,7 @@ class Mapa(tk.Canvas):
             tipo = None
             if no in a.saidas:
                 tipo = "saida"
-            elif no in bens:
+            elif no in bens and no not in self.bens_laterais:
                 tipo = "bem"
             elif no in postos:
                 tipo = "recarga" if postos[no]["disponivel"] else "avaria"
@@ -346,6 +368,7 @@ class Mapa(tk.Canvas):
                 cx = x + min(self.raio+9, dx/2)
                 caixa(self,cx-13,y-25,26,16,LILAS,LILAS,5)
                 self.rotulo(cx,y-17,str(i),BG)
+        self.desenhar_eixos()
         self.mover(None,1)
 
     def mover(self, anterior, fracao):
@@ -407,10 +430,18 @@ class Mapa(tk.Canvas):
                         for ex,ey,em in self.etiquetas.values()
                     ):
                         break
+                if sim.exercicio_procura and k in sim.drones:
+                    # Manter livre a ligação vertical por baixo do drone.
+                    lx = cx - r - metade - 5 if cx > 2*metade+r+5 else cx + r + metade + 5
+                    ly = cy
                 ly = max(8, min(self.altura-8, ly))
                 self.etiquetas[k] = lx, ly, metade
                 caixa(self,lx-metade,ly-7,2*metade,14,BG,cor,4,tags="movel")
                 self.create_text(lx,ly,text=nome,font=self.fonte_etiqueta,fill=cor,tags="movel")
+        # Um agente ou uma saída pode tapar o bem que ficou no nó da captura.
+        for no in self.bens_laterais:
+            x, y = pts[no]
+            self.create_image(x-self.raio, y-9, image=self.graficos.obter("bem",18), tags="movel")
         for posto in sim.ambiente.estacoes.values():
             if not posto["disponivel"]:
                 x, y = pts[posto["local"]]
@@ -424,3 +455,4 @@ class Mapa(tk.Canvas):
                         y -= 13
                 caixa(self,x-21,y-8,42,16,cor,cor,4,tags="movel")
                 self.rotulo(x,y, texto,BG,tags="movel")
+        self.tag_raise("eixos")

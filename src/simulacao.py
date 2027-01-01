@@ -13,7 +13,8 @@ from ambiente import Ambiente
 from agentes import Drone, Intruso
 from patrulha import ReservasPatrulha, circuito_perimetral, destino_explorador, ordem_patrulha
 from procura import custo_aresta, a_estrela, rota_recarga
-from coordenacao import CoordenacaoCooperativa, PerseguicaoDireta, posicao_observada, saltos_ate
+from coordenacao import (CoordenacaoCooperativa, PerseguicaoDireta, posicao_observada,
+                         saltos_ate, travessias_previstas)
 
 
 # Cores
@@ -294,6 +295,7 @@ class Simulacao:
         self.movimentos = {}
         self.capturas_nas_arestas = {}  # ID do intruso -> aresta, apenas no passo da captura
         self.percursos = {}
+        self.exercicio_procura = False
 
         # Registo de acontecimentos: lista de (tempo, texto). Útil para testes e relatório.
         self.registo = []
@@ -367,7 +369,11 @@ class Simulacao:
                   consumo_barreira=dados["parametros"].get("consumo_barreira", 5))
         sim.prever_barreiras = dados["parametros"].get("prever_barreiras", False)
         sim.entradas = dados.get("entradas")
-        if semente is not None:
+        sim.exercicio_procura = dados["parametros"].get("exercicio_procura", False)
+        if sim.exercicio_procura:
+            if len(drones) != 1 or len(intrusos) != 1 or eventos or intrusos[0].tempo_entrada:
+                raise ValueError("O exercício exige um drone, um intruso presente desde o início e nenhum evento.")
+        elif semente is not None:
             sim.aplicar_entradas(sim.sortear_entradas(sim.entradas_validas(), semente))
         return sim
 
@@ -651,9 +657,10 @@ class Simulacao:
 
     def _registar_observacoes(self):
         """Atualiza a cobertura da equipa sem apagar observações anteriores."""
+        voo = self.ambiente.mapa_voo()
         for drone in self._drones_disponiveis_no_no():
             drone.ultima_visita[drone.posicao] = self.tempo
-            visiveis = saltos_ate(self.ambiente, drone.posicao, drone.alcance_deteccao)
+            visiveis = saltos_ate(voo, drone.posicao, drone.alcance_deteccao)
             for no in visiveis:
                 self.ultima_observacao[no] = self.tempo
 
@@ -822,6 +829,9 @@ class Simulacao:
         self.atribuir_percurso(drone.id, rota["caminho"])
 
     def _atualizar_perseguicao(self):
+        # No exercício, manter a rota inicial. Recomeçar a DFS em cada nó pode criar ciclos.
+        if self.exercicio_procura and (self.tempo > 0 or self.percursos):
+            return
         drones_parados = self._drones_disponiveis_no_no()
         if self.estrategia is None:
             for drone in drones_parados:
@@ -866,7 +876,13 @@ class Simulacao:
                        if d.id in self.movimentos and d.estado == "disponivel"]
         cooperar = isinstance(self.estrategia, CoordenacaoCooperativa)
         while drones_parados:
-            planos = self.estrategia.decidir_todos(self.ambiente, drones_parados, em_transito)
+            if cooperar:
+                planos = self.estrategia.decidir_todos(
+                    self.ambiente, drones_parados, em_transito,
+                    ultimo_detetado=len(intrusos_pendentes) == 1 and bool(detetados),
+                )
+            else:
+                planos = self.estrategia.decidir_todos(self.ambiente, drones_parados, em_transito)
             # Refazer as reservas quando uma recarga obriga a redistribuir tarefas.
             reservas = ReservasPatrulha()
             if cooperar:
@@ -935,20 +951,24 @@ class Simulacao:
         ocupados = {b["drone"] for b in self.ambiente.barreiras_temporarias.values()}
         margens = {}
         intercecoes = {}
+        voos = []
         for drone in self.drones.values():
             if drone.estado != "disponivel":
                 continue
+            movimento = self.movimentos.get(drone.id)
+            percurso = self.percursos.get(drone.id, [])
+            # Em trânsito, o primeiro nó do percurso já é o destino da aresta atual.
+            caminho = percurso if movimento else [drone.posicao] + percurso
+            voo = list(travessias_previstas(self.ambiente, caminho, drone.velocidade, movimento))
+            if voo:
+                voos.append(voo)
             plano = self.estrategia.planos.get(drone.id)
             if plano and plano["tipo"] == "intercetar":
-                # Em trânsito, o custo original já inclui passos decorridos.
                 destino = plano["destino"]
-                percurso = self.percursos.get(drone.id, [])
-                movimento = self.movimentos.get(drone.id)
-                tempo = movimento["tempo_restante"] if movimento else 0
-                caminho = percurso if movimento else [drone.posicao] + percurso
-                for u, v in zip(caminho, caminho[1:]):
-                    tempo += custo_aresta(self.ambiente.grafo[u][v], drone.velocidade)
-                intercecoes[destino] = min(tempo, intercecoes.get(destino, math.inf))
+                chegada = voo[-1][1] if voo else drone.posicao
+                if chegada == destino:
+                    tempo = voo[-1][3] if voo else 0
+                    intercecoes[destino] = min(tempo, intercecoes.get(destino, math.inf))
 
             if (drone.id in self.movimentos or drone.id in ocupados
                     or self.tempo < drone.proxima_ativacao_barreira):
@@ -960,7 +980,7 @@ class Simulacao:
         if not margens:
             return None
         avaliacoes = self.estrategia.avaliar_barreiras(
-            self.ambiente, detetados, self.duracao_barreira, self.movimentos)
+            self.ambiente, detetados, self.duracao_barreira, self.movimentos, voos=voos)
         return self.estrategia.escolher_barreira(self.ambiente, avaliacoes, margens, intercecoes)
 
     def texto_proposta(self):
@@ -1068,7 +1088,7 @@ class Simulacao:
             raise ValueError(f"Próxima ativação possível em T {drone.proxima_ativacao_barreira}.")
         if drone.energia_atual < self.consumo_barreira:
             raise ValueError("Bateria insuficiente para ativar a barreira.")
-        visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
+        visiveis = saltos_ate(ambiente.mapa_voo(), drone.posicao, drone.alcance_deteccao)
         if chave.isdisjoint(visiveis):
             raise ValueError("A barreira está fora do alcance do drone.")
 
@@ -1208,19 +1228,46 @@ class Simulacao:
                     self._regressar(drone)
 
             
+    def _largar_bens(self, intruso):
+        # Em trânsito, posicao ainda é o último nó ocupado pelo intruso.
+        for ident in intruso.bens_recolhidos:
+            bem = self.ambiente.bens[ident]
+            bem["local"] = intruso.posicao
+            bem["disponivel"] = True
+            intruso.bens_largados.append(ident)
+            self.registo.append((self.tempo, f"{intruso.id} largou {ident} em {intruso.posicao}"))
+        intruso.bens_recolhidos.clear()
+
+    def _encontro_no_corredor(self, drone, intruso):
+        voo = self.movimentos.get(drone.id)
+        if voo is None:
+            return False
+        fuga = self.movimentos[intruso.id]
+        u, v = fuga["origem"], fuga["destino"]
+        if (voo["origem"], voo["destino"]) == (v, u):
+            return True
+        if (voo["origem"], voo["destino"]) != (u, v):
+            return False
+
+        rd, ri = voo["tempo_restante"], fuga["tempo_restante"]
+        if rd == ri == 1:
+            return False  # Chegada simultânea: a captura é resolvida no nó.
+        comprimento = self.ambiente.grafo[u][v]
+        td = custo_aresta(comprimento, drone.velocidade)
+        ti = custo_aresta(comprimento, intruso.velocidade)
+        # A fração por percorrer é restante / duração. Comparamos sem arredondar.
+        atras = rd * ti > ri * td
+        alcanca = (rd - 1) * ti <= (ri - 1) * td
+        return atras and alcanca
+
     def _capturar_em_corredores(self):
-        #drone e intruso na mesma aresta, em sentidos contrarios
-        #cruzam-se no corredor, entao intruso e capturado
         for id_intruso, intruso in self.intrusos.items():
             mov_intruso = self.movimentos.get(id_intruso)
             if intruso.estado != "ativo" or mov_intruso is None:
                 continue # so interessam intrusos ativos 
             
-            for id_drone in self.drones:
-                mov_drone = self.movimentos.get(id_drone)
-                if(mov_drone is not None 
-                    and mov_drone["origem"] == mov_intruso["destino"]
-                    and mov_drone["destino"] == mov_intruso["origem"]):
+            for id_drone, drone in self.drones.items():
+                if self._encontro_no_corredor(drone, intruso):
                     intruso.estado = "capturado"
                     intruso.tempo_resolucao = self.tempo
                     intruso.capturado_por = id_drone
@@ -1238,6 +1285,7 @@ class Simulacao:
                         f"{id_intruso} capturado por {id_drone} no corredor "
                         f"{mov_intruso['origem']}--{mov_intruso['destino']}"
                     ))
+                    self._largar_bens(intruso)
                     break
     
     
@@ -1283,7 +1331,7 @@ class Simulacao:
         return a_estrela(self.ambiente, intruso.posicao, objetivos, intruso.velocidade)
 
 
-    def _caminho_ganancioso(self, intruso, locais):
+    def _caminho_recolhedor(self, intruso, locais):
         # Recolhedor: o bem com melhor valor por passo de caminho (valor / custo)
         melhor, melhor_razao = None, -1
         for local in sorted(locais):                      # sorted -> desempate por nome
@@ -1310,7 +1358,7 @@ class Simulacao:
             if not ida["sucesso"]:
                 continue
 
-            if intruso.perfil == "ambicioso":
+            if intruso.perfil == "ganancioso":
                 prioridade = -bem["valor"]  # o maior valor fica em primeiro
             else:
                 fuga = a_estrela(self.ambiente, local, self.ambiente.saidas, intruso.velocidade)
@@ -1336,7 +1384,7 @@ class Simulacao:
         quer_bens = (len(intruso.bens_recolhidos) < intruso.max_bens
                      and not intruso.a_fugir)
         intruso.bem_alvo = None
-        if quer_bens and intruso.perfil in ("ambicioso", "apressado"):
+        if quer_bens and intruso.perfil in ("ganancioso", "apressado"):
             intruso.bem_alvo, resultado = self._escolher_bem(intruso)
         elif quer_bens:
             locais = self._locais_bens_disponiveis()
@@ -1344,7 +1392,7 @@ class Simulacao:
                 if intruso.evita_drones:
                     resultado = self._caminho_seguro(intruso, locais)   # o mais perto, com segurança
                 else:
-                    resultado = self._caminho_ganancioso(intruso, locais)
+                    resultado = self._caminho_recolhedor(intruso, locais)
 
         objetivo = "bem"
         if resultado is None or not resultado["sucesso"]:
@@ -1358,7 +1406,7 @@ class Simulacao:
         if resultado["sucesso"]:
             intruso.objetivo = objetivo
             self.atribuir_percurso(id_intruso, resultado["caminho"])
-        elif intruso.perfil in ("ambicioso", "apressado"):
+        elif intruso.perfil in ("ganancioso", "apressado"):
             intruso.objetivo = None
             self.percursos[id_intruso] = []
                 
@@ -1382,12 +1430,15 @@ class Simulacao:
                 intruso.estado = "capturado"
                 intruso.capturado_por = drones_por_posicao[intruso.posicao]
                 self.registo.append((self.tempo, f"{id_intruso} capturado em {intruso.posicao}"))
+                self._largar_bens(intruso)
+            elif self.exercicio_procura:
+                continue  # O alvo fica imóvel até ser capturado.
             elif intruso.posicao in self.ambiente.saidas and intruso.objetivo == "saida":
                 intruso.estado = "fugido"
                 self.registo.append((self.tempo, f"{id_intruso} fugiu por {intruso.posicao}"))
             else:
                 # Escolher antes de recolher, mesmo quando o intruso começa sobre um bem.
-                seletivo = intruso.perfil in ("ambicioso", "apressado")
+                seletivo = intruso.perfil in ("ganancioso", "apressado")
                 if seletivo and (intruso.objetivo is None or
                                  (intruso.bem_alvo is not None and
                                   not self.ambiente.bens[intruso.bem_alvo]["disponivel"])):
@@ -1396,7 +1447,7 @@ class Simulacao:
                         continue
 
                 # Os restantes perfis aproveitam também os bens de passagem.
-                if len(intruso.bens_recolhidos) < intruso.max_bens and not intruso.a_fugir:
+                if len(intruso.bens_recolhidos) < intruso.max_bens:
                     for id_bem, bem in self.ambiente.bens.items():
                         if seletivo and id_bem != intruso.bem_alvo:
                             continue
@@ -1405,7 +1456,9 @@ class Simulacao:
                                 and self.ambiente.recolher_bem(id_bem, intruso.posicao)):
                             intruso.bens_recolhidos.append(id_bem)
                             intruso.tempo_recolha = self.tempo # marca o tempo em que o bem foi recolhido
-                            self.percursos[id_intruso] = []
+                            # Na fuga, recolher de passagem não altera a rota para a saída.
+                            if not intruso.a_fugir:
+                                self.percursos[id_intruso] = []
                             self.registo.append((self.tempo, f"{id_intruso} recolheu o bem {id_bem} em {intruso.posicao}"))
                             break
 
@@ -1434,7 +1487,7 @@ class Simulacao:
                         intruso.a_fugir = True
                         precisa_de_plano = True
                         self.registo.append((self.tempo,
-                            f"{id_intruso} vê um drone muito perto: desiste e foge"))
+                            f"{id_intruso} vê um drone muito perto: desiste de procurar bens e foge"))
                     # drones diferentes dos da última decisão -> replaneia para os contornar
                     elif vistos and frozenset(vistos) != intruso.drones_vistos:
                         precisa_de_plano = True
@@ -1487,13 +1540,15 @@ class Simulacao:
             tempo_ate_detecao = None
             if intruso.primeira_detecao is not None:
                 tempo_ate_detecao = intruso.primeira_detecao - intruso.tempo_entrada
+            # Nos resultados individuais interessa a carga no instante da resolução.
+            carga = intruso.bens_largados or intruso.bens_recolhidos
             por_intruso[id_intruso] = {
                 "estado": estado,
                 "tempo_ate_resolver": tempo_ate_resolver,
                 "tempo_ate_detecao": tempo_ate_detecao,
                 "capturado_por": intruso.capturado_por,
-                "bens": list(intruso.bens_recolhidos),
-                "valor_bens": sum(valor_bem[b] for b in intruso.bens_recolhidos),
+                "bens": list(carga),
+                "valor_bens": sum(valor_bem[b] for b in carga),
             }
             
         por_drone = {}
@@ -1516,9 +1571,10 @@ class Simulacao:
         fugidos = [d for d in por_intruso.values() if d["estado"] == "fugido"]
         nao_resolvidos = [d for d in por_intruso.values() if d["estado"] == "nao_resolvido"]
         total = len(por_intruso)
-        # Os bens de intrusos capturados contam como recuperados. No limite
-        # de tempo, os que continuam em trânsito ou na posse de intrusos
-        # ativos estão desprotegidos, mas não entram no valor perdido.
+        # O mesmo bem pode mudar de mãos. Só o seu estado atual conta no total.
+        largados = {b for d in capturados for b in d["bens"]}
+        transportados = {b for d in fugidos + nao_resolvidos for b in d["bens"]}
+        recuperados = largados - transportados
         total_bens = len(self.ambiente.bens)
         bens_perdidos = sum(len(d["bens"]) for d in fugidos)
         bens_em_posse = sum(len(d["bens"]) for d in nao_resolvidos)
@@ -1553,10 +1609,9 @@ class Simulacao:
             "bens_perdidos": bens_perdidos,
             "bens_em_posse": bens_em_posse,
             "valor_perdido": sum(d["valor_bens"] for d in fugidos),
-            "valor_recuperado": sum(d["valor_bens"] for d in capturados),
+            "valor_recuperado": sum(valor_bem[b] for b in recuperados),
             "valor_em_posse": sum(d["valor_bens"] for d in nao_resolvidos),
-            "valor_nunca_recolhido": sum(b["valor"] for b in self.ambiente.bens.values()
-                                         if b["disponivel"]),
+            "valor_nunca_recolhido": sum(valor_bem[b] for b in valor_bem.keys() - largados - transportados),
             "intrusos": por_intruso,
             
             
@@ -1582,6 +1637,8 @@ class Simulacao:
         self._aplicar_eventos()  # Eventos marcados para o instante 0
         self._resolver_intrusos()
         self._registar_observacoes()
+        if self.exercicio_procura and not self.terminou():
+            self._atualizar_perseguicao()
         if mostrar:
             self.mostrar_estado()
         passos = 0
@@ -1697,6 +1754,8 @@ class Simulacao:
                 if intruso.tempo_resolucao != self.tempo:
                     continue
                 objetivo = "Capturado" if intruso.estado == "capturado" else "Fugiu"
+            elif self.exercicio_procura:
+                objetivo = "Alvo imóvel"
             elif percurso and intruso.objetivo == "bem":
                 objetivo = f"Recolher bem em {percurso[-1]}"
             elif percurso and intruso.objetivo == "saida":

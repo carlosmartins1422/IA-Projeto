@@ -1,0 +1,163 @@
+{
+  "_descricao": "A alterar no futuro. Exemplo do ponto 1.2 do relatório. Cenario basico, pequeno e estatico: 8 locais, 1 drone, 1 intruso, 2 bens, 1 saida e 1 estacao de recarga. Sem eventos. Ha duas rotas de evacuacao (via SalaCofre e via Arquivo).",
+  "id": "00a_grafo_a_alterar",
+  "nivel": "facil",
+  "mapa": {
+    "nos": [
+      "Entrada",
+      "Hall",
+      "CorredorA",
+      "CorredorB",
+      "SalaCofre",
+      "Arquivo",
+      "Saida",
+      "Recarga"
+    ],
+    "coordenadas": {
+      "Entrada": [
+        0,
+        1
+      ],
+      "Hall": [
+        1,
+        1
+      ],
+      "Recarga": [
+        1,
+        0
+      ],
+      "CorredorA": [
+        2,
+        0.35
+      ],
+      "CorredorB": [
+        2,
+        1.65
+      ],
+      "SalaCofre": [
+        3,
+        0.35
+      ],
+      "Arquivo": [
+        3,
+        1.65
+      ],
+      "Saida": [
+        4,
+        1
+      ]
+    },
+    "arestas": [
+      {
+        "origem": "Entrada",
+        "destino": "Hall",
+        "comprimento": 2
+      },
+      {
+        "origem": "Hall",
+        "destino": "CorredorA",
+        "comprimento": 3
+      },
+      {
+        "origem": "Hall",
+        "destino": "CorredorB",
+        "comprimento": 4
+      },
+      {
+        "origem": "Hall",
+        "destino": "Recarga",
+        "comprimento": 2
+      },
+      {
+        "origem": "CorredorA",
+        "destino": "CorredorB",
+        "comprimento": 2
+      },
+      {
+        "origem": "CorredorA",
+        "destino": "SalaCofre",
+        "comprimento": 3
+      },
+      {
+        "origem": "CorredorB",
+        "destino": "Arquivo",
+        "comprimento": 2
+      },
+      {
+        "origem": "SalaCofre",
+        "destino": "Saida",
+        "comprimento": 4
+      },
+      {
+        "origem": "Arquivo",
+        "destino": "Saida",
+        "comprimento": 5
+      }
+    ]
+  },
+  "portas": [
+    {
+      "origem": "CorredorA",
+      "destino": "SalaCofre",
+      "aberta": true
+    }
+  ],
+  "barreiras": [],
+  "bens": [
+    {
+      "id": "BEM1",
+      "local": "SalaCofre",
+      "valor": 100
+    },
+    {
+      "id": "BEM2",
+      "local": "Arquivo",
+      "valor": 50
+    }
+  ],
+  "saidas": [
+    "Saida"
+  ],
+  "recargas": [
+    {
+      "id": "EST1",
+      "local": "Recarga",
+      "disponivel": true
+    }
+  ],
+  "drones": [
+    {
+      "id": "DR1",
+      "posicao": "Recarga",
+      "velocidade": 2,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 2,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "alcance_deteccao": 3,
+      "tarefa": null
+    }
+  ],
+  "intrusos": [
+    {
+      "id": "IN1",
+      "posicao": "Entrada",
+      "velocidade": 1,
+      "perfil": "recolhedor",
+      "bens_recolhidos": [],
+      "estado": "ativo",
+      "tempo_entrada": 0
+    }
+  ],
+  "eventos": [],
+  "parametros": {
+    "passo_tempo": 1,
+    "duracao_maxima": 60,
+    "seed": 1
+  }
+}

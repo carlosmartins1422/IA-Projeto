@@ -1,0 +1,69 @@
+{
+  "_descricao": "Ponto 2.2.2. Sem semente, com perseguição direta e A* de referência. O IN1 recolhe o bem em E2 e recua para evitar o Guarda. O IN2 desiste de procurar bens no passo 9, mas recolhe o de C6 no passo 13 sem sair da rota para C7.",
+  "id": "cauteloso",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["A1", "A2", "A4", "A5", "A6", "B1", "B2", "B4", "B6", "C2", "C3", "C4", "C5", "C6", "C7", "D2", "D4", "E2", "E3", "E4"],
+    "arestas": [
+      {"origem": "A1", "destino": "A2", "comprimento": 1},
+      {"origem": "A1", "destino": "B1", "comprimento": 1},
+      {"origem": "B1", "destino": "B2", "comprimento": 1},
+      {"origem": "A2", "destino": "B2", "comprimento": 1},
+      {"origem": "B2", "destino": "C2", "comprimento": 1},
+      {"origem": "C2", "destino": "D2", "comprimento": 1},
+      {"origem": "D2", "destino": "E2", "comprimento": 1},
+      {"origem": "E2", "destino": "E3", "comprimento": 1},
+      {"origem": "E3", "destino": "E4", "comprimento": 1},
+      {"origem": "E4", "destino": "D4", "comprimento": 1},
+      {"origem": "D4", "destino": "C4", "comprimento": 1},
+      {"origem": "C4", "destino": "B4", "comprimento": 1},
+      {"origem": "B4", "destino": "A4", "comprimento": 1},
+      {"origem": "A4", "destino": "A5", "comprimento": 1},
+      {"origem": "A5", "destino": "A6", "comprimento": 1},
+      {"origem": "A6", "destino": "B6", "comprimento": 1},
+      {"origem": "B6", "destino": "C6", "comprimento": 1},
+      {"origem": "C2", "destino": "C3", "comprimento": 1},
+      {"origem": "C3", "destino": "C4", "comprimento": 1},
+      {"origem": "C4", "destino": "C5", "comprimento": 1},
+      {"origem": "C5", "destino": "C6", "comprimento": 1},
+      {"origem": "C6", "destino": "C7", "comprimento": 1}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [
+    {"id": "BEM1", "local": "B2", "valor": 10},
+    {"id": "BEM2", "local": "E2", "valor": 20},
+    {"id": "BEM3", "local": "D4", "valor": 90},
+    {"id": "BEM4", "local": "A6", "valor": 150}
+  ],
+  "saidas": ["C7"],
+  "entradas": ["C2", "C3"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1",
+      "posicao": "A2",
+      "perfil": "guarda",
+      "bem_atribuido": "BEM1",
+      "raio_patrulha": 1,
+      "velocidade": 1,
+      "alcance_deteccao": 1,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 1,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "C2", "perfil": "cauteloso", "velocidade": 1, "tempo_entrada": 0, "alcance_deteccao": 2},
+    {"id": "IN2", "posicao": "C3", "perfil": "cauteloso", "velocidade": 1, "tempo_entrada": 8, "alcance_deteccao": 2}
+  ],
+  "eventos": [],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 35}
+}

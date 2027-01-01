@@ -1,0 +1,53 @@
+{
+  "_descricao": "Comparar o A* com referência, obstáculos e risco. DR1 parte de A e IN1 permanece em I. O ramo superior está bloqueado, o central tem uma porta aberta e o inferior não tem portas.",
+  "id": "heuristicas",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["A", "B", "C", "D", "E", "F", "G", "H", "I"],
+    "coordenadas": {
+      "A": [0, 1],
+      "B": [1, 0],
+      "C": [3, 0],
+      "D": [1.6, 1],
+      "E": [2.4, 1],
+      "F": [1, 2],
+      "G": [2, 2],
+      "H": [3, 2],
+      "I": [4, 1]
+    },
+    "arestas": [
+      {"origem": "A", "destino": "B", "comprimento": 2},
+      {"origem": "B", "destino": "C", "comprimento": 1},
+      {"origem": "C", "destino": "I", "comprimento": 1},
+      {"origem": "A", "destino": "D", "comprimento": 2},
+      {"origem": "D", "destino": "E", "comprimento": 2},
+      {"origem": "E", "destino": "I", "comprimento": 2},
+      {"origem": "A", "destino": "F", "comprimento": 2},
+      {"origem": "F", "destino": "G", "comprimento": 2},
+      {"origem": "G", "destino": "H", "comprimento": 1},
+      {"origem": "H", "destino": "I", "comprimento": 2}
+    ]
+  },
+  "portas": [
+    {"origem": "B", "destino": "C", "aberta": false},
+    {"origem": "D", "destino": "E", "aberta": true}
+  ],
+  "barreiras": [],
+  "bens": [],
+  "saidas": [],
+  "entradas": ["I"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1", "posicao": "A", "perfil": "sentinela", "velocidade": 1,
+      "alcance_deteccao": 12, "energia_atual": 100, "energia_max": 100,
+      "consumo_movimento": 1, "consumo_parado": 0.5, "taxa_recarga": 10,
+      "custo_ativacao": 5, "custo_voo": 2, "custo_parado": 0.5, "custo_recarga": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "I", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 0}
+  ],
+  "eventos": [],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 20, "exercicio_procura": true}
+}

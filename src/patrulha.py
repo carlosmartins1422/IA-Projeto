@@ -15,12 +15,12 @@ class ReservasPatrulha:
 
     def reservar(self, ambiente, drone, destino):
         self.destinos.add(destino)
-        self.cobertos.update(saltos_ate(ambiente, destino, drone.alcance_deteccao))
+        self.cobertos.update(saltos_ate(ambiente.mapa_voo(), destino, drone.alcance_deteccao))
 
     def redundante(self, ambiente, drone, destino):
         return destino in self.destinos or (
             destino in self.cobertos and
-            self.cobertos.issuperset(saltos_ate(ambiente, destino, drone.alcance_deteccao))
+            self.cobertos.issuperset(saltos_ate(ambiente.mapa_voo(), destino, drone.alcance_deteccao))
         )
 
 
@@ -49,7 +49,8 @@ def tempos_voo(voo, origem, velocidade):
 def destino_explorador(ambiente, drone, ultima_observacao, tempo, reservas=None):
     """Escolher um ponto de observação sem consultar posições dos intrusos."""
     reservas = reservas or ReservasPatrulha()
-    tempos = tempos_voo(ambiente.mapa_voo(), drone.posicao, drone.velocidade)
+    voo = ambiente.mapa_voo()
+    tempos = tempos_voo(voo, drone.posicao, drone.velocidade)
     bens = {b["local"] for b in ambiente.bens.values() if b["disponivel"]}
     idades = {}
     for no in tempos:
@@ -63,8 +64,7 @@ def destino_explorador(ambiente, drone, ultima_observacao, tempo, reservas=None)
         return None
 
     def prioridade(no):
-        # A barreira permite o voo, mas bloqueia a visão a partir do destino.
-        visiveis = saltos_ate(ambiente, no, drone.alcance_deteccao)
+        visiveis = saltos_ate(voo, no, drone.alcance_deteccao)
         mais_antigo = max(idades[v] for v in visiveis)
         cobertura = sum(idades[v] * (2 if v in bens else 1) for v in visiveis)
         pontuacao = cobertura / (1 + tempos[no])

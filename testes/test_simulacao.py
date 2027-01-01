@@ -43,6 +43,122 @@ def sim(drones=(), intrusos=(), duracao=100, ambiente=None, perseguicao= False):
     return Simulacao(ambiente or mapa(), list(drones), list(intrusos), duracao, perseguicao=perseguicao)
 
 
+class TestUltrapassagem(unittest.TestCase):
+    def perseguicao(self, velocidade_drone, velocidade_intruso):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B", 1)
+        a.adicionar_ligacao("B", "C", 12)
+        s = sim([drone("DR", "A", velocidade_drone)],
+                [intruso("I", "B", velocidade_intruso)], ambiente=a)
+        s.atribuir_percurso("DR", ["A", "B", "C"])
+        s.atribuir_percurso("I", ["B", "C"])
+        s.passo()  # O intruso começa a travessia um passo antes do drone.
+        return s
+
+    def test_ultrapassa_entre_dois_instantes(self):
+        s = self.perseguicao(3, 1)
+        s.passo()
+        self.assertEqual(s.intrusos["I"].estado, "capturado")
+        self.assertEqual(s.capturas_nas_arestas["I"], frozenset(("B", "C")))
+        self.assertNotIn("I", s.movimentos)
+        self.assertIn("DR", s.movimentos)
+
+    def test_so_captura_quando_alcanca_a_meio_da_aresta(self):
+        s = self.perseguicao(3, 2)
+        s.passo()
+        self.assertEqual(s.intrusos["I"].estado, "ativo")
+        s.passo()
+        self.assertEqual(s.intrusos["I"].tempo_resolucao, 3)
+        self.assertIn("I", s.capturas_nas_arestas)
+
+    def test_sem_ultrapassagem_nao_captura(self):
+        for velocidade in (1, 2):
+            with self.subTest(velocidade=velocidade):
+                s = self.perseguicao(velocidade, 2)
+                for _ in range(5):
+                    s.passo()
+                self.assertEqual(s.intrusos["I"].estado, "ativo")
+
+    def test_chegada_simultanea_conta_como_captura_no_no(self):
+        s = self.perseguicao(4, 3)
+        for _ in range(3):
+            s.passo()
+        self.assertEqual(s.intrusos["I"].estado, "capturado")
+        self.assertEqual(s.intrusos["I"].posicao, "C")
+        self.assertNotIn("I", s.capturas_nas_arestas)
+
+
+class TestBensLargados(unittest.TestCase):
+    def test_captura_larga_toda_a_carga_no_no_e_mantem_valores(self):
+        a = mapa()
+        i = intruso("I", "B")
+        for nome, local, valor in [("X", "A", 30), ("Y", "C", 50)]:
+            a.adicionar_bem(nome, local, valor)
+            a.recolher_bem(nome, local)
+            i.bens_recolhidos.append(nome)
+        a.adicionar_bem("Z", "D", 10)
+        s = sim([drone("DR", "B")], [i], ambiente=a)
+        s.executar()
+        self.assertEqual(i.bens_recolhidos, [])
+        for nome in ("X", "Y"):
+            self.assertTrue(a.bens[nome]["disponivel"])
+            self.assertEqual(a.bens[nome]["local"], "B")
+        r = s.resultados()
+        self.assertEqual(r["valor_recuperado"], 80)
+        self.assertEqual(r["valor_nunca_recolhido"], 10)
+
+    def test_corredor_larga_no_ultimo_no_do_intruso(self):
+        a = mapa()
+        a.adicionar_bem("X", "A", 40)
+        a.recolher_bem("X", "A")
+        i = intruso("I", "B")
+        i.bens_recolhidos.append("X")
+        s = sim([drone("DR", "C")], [i], ambiente=a)
+        s.atribuir_percurso("I", ["B", "C"])
+        s.atribuir_percurso("DR", ["C", "B"])
+        s.passo()
+        self.assertIn("I", s.capturas_nas_arestas)
+        self.assertEqual(a.bens["X"]["local"], "B")
+        self.assertTrue(a.bens["X"]["disponivel"])
+        self.assertEqual(i.bens_recolhidos, [])
+
+    def test_nova_recolha_e_fuga_nao_contam_como_recuperacao(self):
+        a = mapa()
+        a.adicionar_bem("X", "A", 40)
+        a.adicionar_saida("D")
+        a.recolher_bem("X", "A")
+        i, j = intruso("I", "B"), intruso("J", "B", 4)
+        i.bens_recolhidos.append("X")
+        j.tempo_entrada = 1
+        s = sim([drone("DR", "B", 4)], [i, j], ambiente=a)
+        s.atribuir_percurso("DR", ["B", "A"])
+        s.passo()
+        self.assertEqual(j.bens_recolhidos, ["X"])
+        self.assertEqual(s.resultados()["valor_em_posse"], 40)
+        self.assertEqual(s.resultados()["valor_recuperado"], 0)
+        s.executar()
+        r = s.resultados()
+        self.assertEqual((r["valor_perdido"], r["valor_recuperado"]), (40, 0))
+        self.assertEqual(r["bens_protegidos"], 0)
+
+    def test_recuperacoes_repetidas_contam_uma_vez(self):
+        a = mapa()
+        a.adicionar_bem("X", "A", 40)
+        a.recolher_bem("X", "A")
+        i, j = intruso("I", "B"), intruso("J", "B", 4)
+        i.bens_recolhidos.append("X")
+        j.tempo_entrada = 1
+        a.adicionar_saida("D")
+        s = sim([drone("DR", "B", 4), drone("DR2", "C")], [i, j], ambiente=a)
+        s.atribuir_percurso("DR", ["B", "A"])
+        s.executar()
+        self.assertEqual(a.bens["X"]["local"], "C")
+        self.assertEqual(i.bens_largados, ["X"])
+        self.assertEqual(j.bens_largados, ["X"])
+        self.assertEqual(s.resultados()["valor_recuperado"], 40)
+        self.assertEqual(s.resultados()["valor_nunca_recolhido"], 0)
+
+
 class TestClassificacao(unittest.TestCase):
     def missao(self, valores=(100, 1)):
         a = mapa()
@@ -115,7 +231,7 @@ class TestObservacao(unittest.TestCase):
         s.passo()
         self.assertEqual(s.ultima_observacao, {"A": 3, "B": 3, "C": 3, "D": None})
 
-    def test_porta_e_barreira_bloqueiam_visao(self):
+    def test_cobertura_atravessa_barreira_apenas_com_porta_aberta(self):
         a = mapa()
         a.adicionar_barreira("C", "D", True)
         d = drone("DR1", "A")
@@ -127,7 +243,7 @@ class TestObservacao(unittest.TestCase):
         self.assertIsNone(s.ultima_observacao["C"])
         s.passo()
         s.passo()
-        self.assertEqual(s.ultima_observacao, {"A": 2, "B": 2, "C": 1, "D": None})
+        self.assertEqual(s.ultima_observacao, {"A": 2, "B": 2, "C": 1, "D": 1})
 
     def test_equipa_partilha_observacoes_apenas_de_drones_disponiveis(self):
         d1, d2 = drone("DR1", "A"), drone("DR2", "D")
@@ -593,8 +709,8 @@ class TestPerfisIntrusos(unittest.TestCase):
         self.assertEqual(s.intrusos["IN1"].bens_recolhidos, ["BC", "BB"])
         self.assertEqual(s.intrusos["IN1"].estado, "fugido")
 
-    def test_oportunista_leva_so_o_bem_mais_perto(self):
-        s = sim([], [intruso("IN1", "A", perfil="oportunista")], ambiente=self.mapa_dois_bens())
+    def test_cauteloso_leva_so_o_bem_mais_perto(self):
+        s = sim([], [intruso("IN1", "A", perfil="cauteloso")], ambiente=self.mapa_dois_bens())
         s.executar()
         self.assertEqual(s.intrusos["IN1"].bens_recolhidos, ["BB"])
         self.assertEqual(s.intrusos["IN1"].estado, "fugido")
@@ -605,13 +721,14 @@ class TestPerfisIntrusos(unittest.TestCase):
         s.executar()
         self.assertEqual(s.intrusos["IN1"].estado, "capturado")
 
-    def test_oportunista_ve_drone_perto_desiste_e_foge_pelo_caminho_seguro(self):
-        s = sim([drone("DR1", "B")], [intruso("IN1", "A", perfil="oportunista")],
+    def test_cauteloso_ve_drone_perto_desiste_e_foge_pelo_caminho_seguro(self):
+        s = sim([drone("DR1", "B")], [intruso("IN1", "A", perfil="cauteloso")],
                 ambiente=self.mapa_com_drone())
         s.executar()
         self.assertEqual(s.intrusos["IN1"].estado, "fugido")
         self.assertEqual(s.intrusos["IN1"].bens_recolhidos, [])
-        self.assertTrue(any("desiste e foge" in t for _, t in s.registo))
+        self.assertTrue(s.intrusos["IN1"].a_fugir)
+        self.assertTrue(any("desiste de procurar bens e foge" in t for _, t in s.registo))
 
     def test_intruso_ve_drones_dentro_do_alcance(self):
         s = sim([drone("DR1", "C")], [intruso("IN1", "A")])   # A-B-C: 2 saltos
@@ -623,7 +740,7 @@ class TestPerfisIntrusos(unittest.TestCase):
 class TestPercecaoNasArestas(unittest.TestCase):
     def setUp(self):
         self.d = drone("DR1", "C")
-        self.i = intruso("IN1", "A", perfil="oportunista")
+        self.i = intruso("IN1", "A", perfil="cauteloso")
         self.s = sim([self.d], [self.i])
 
     def atravessar(self):

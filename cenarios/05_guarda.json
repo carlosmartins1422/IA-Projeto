@@ -1,0 +1,68 @@
+{
+  "_descricao": "Ponto 2.1.2. Sem semente, com perseguição direta e A* de referência. O Guarda patrulha a zona de B3 antes da entrada de IN1 em T6. Cinco intrusos entram entre T11 e T13.",
+  "id": "guarda",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "C1", "C2", "C3", "C4", "C5"],
+    "arestas": [
+      {"origem": "A1", "destino": "A2", "comprimento": 1},
+      {"origem": "A1", "destino": "B1", "comprimento": 1},
+      {"origem": "A2", "destino": "A3", "comprimento": 1},
+      {"origem": "A2", "destino": "B2", "comprimento": 1},
+      {"origem": "A3", "destino": "A4", "comprimento": 1},
+      {"origem": "A3", "destino": "B3", "comprimento": 1},
+      {"origem": "A4", "destino": "A5", "comprimento": 1},
+      {"origem": "A4", "destino": "B4", "comprimento": 1},
+      {"origem": "A5", "destino": "B5", "comprimento": 1},
+      {"origem": "B1", "destino": "B2", "comprimento": 1},
+      {"origem": "B1", "destino": "C1", "comprimento": 1},
+      {"origem": "B2", "destino": "B3", "comprimento": 1},
+      {"origem": "B2", "destino": "C2", "comprimento": 1},
+      {"origem": "B3", "destino": "B4", "comprimento": 1},
+      {"origem": "B3", "destino": "C3", "comprimento": 1},
+      {"origem": "B4", "destino": "B5", "comprimento": 1},
+      {"origem": "B4", "destino": "C4", "comprimento": 1},
+      {"origem": "B5", "destino": "C5", "comprimento": 1},
+      {"origem": "C1", "destino": "C2", "comprimento": 1},
+      {"origem": "C2", "destino": "C3", "comprimento": 1},
+      {"origem": "C3", "destino": "C4", "comprimento": 1},
+      {"origem": "C4", "destino": "C5", "comprimento": 1}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [{"id": "BEM1", "local": "B3", "valor": 100}],
+  "saidas": ["C5"],
+  "entradas": ["A5", "A1", "B1", "A4", "C4", "C2"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1",
+      "posicao": "B3",
+      "perfil": "guarda",
+      "velocidade": 1,
+      "alcance_deteccao": 1,
+      "energia_atual": 100,
+      "energia_max": 100,
+      "consumo_movimento": 1,
+      "consumo_parado": 0.5,
+      "taxa_recarga": 10,
+      "custo_ativacao": 5,
+      "custo_voo": 2,
+      "custo_parado": 0.5,
+      "custo_recarga": 1,
+      "bem_atribuido": "BEM1",
+      "raio_patrulha": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "A5", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 6},
+    {"id": "IN2", "posicao": "A1", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 11},
+    {"id": "IN3", "posicao": "B1", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 11},
+    {"id": "IN4", "posicao": "A4", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 11},
+    {"id": "IN5", "posicao": "C4", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 12},
+    {"id": "IN6", "posicao": "C2", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 13}
+  ],
+  "eventos": [],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 55}
+}

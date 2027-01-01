@@ -443,7 +443,7 @@
       "id": "IN2",
       "posicao": "A5",
       "velocidade": 1,
-      "perfil": "oportunista",
+      "perfil": "cauteloso",
       "bens_recolhidos": [],
       "estado": "ativo",
       "tempo_entrada": 12

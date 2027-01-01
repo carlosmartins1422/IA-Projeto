@@ -58,15 +58,20 @@ class TestGuarda(unittest.TestCase):
         self.assertNotEqual(destino, self.d.destino_patrulha)
         self.assertNotIn(destino, self.s.percursos[self.d.id])
 
-    def test_muda_de_bem_depois_da_perseguicao(self):
+    def test_retoma_guarda_do_bem_largado_depois_da_perseguicao(self):
         self.s.executar(max_passos=10)
         self.assertEqual(self.d.alvo, "IN1")
         self.assertIsNone(self.d.destino_patrulha)
         self.s.executar(max_passos=4)
         self.assertEqual(self.s.intrusos["IN1"].estado, "capturado")
-        self.assertFalse(self.a.bens["BEM1"]["disponivel"])
+        self.assertTrue(self.a.bens["BEM1"]["disponivel"])
+        self.assertEqual(self.d.bem_atribuido, "BEM1")
+        self.assertEqual(self.d.posicao, "B2")
+
+    def test_muda_de_bem_se_o_primeiro_continua_indisponivel(self):
+        self.a.recolher_bem("BEM1", "B2")
+        self.s.passo()
         self.assertEqual(self.d.bem_atribuido, "BEM2")
-        self.assertEqual(self.d.posicao, "B4")
 
     def test_sem_bens_explora_apenas_nos_acessiveis(self):
         self.a.adicionar_local("isolado")

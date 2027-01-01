@@ -1,7 +1,4 @@
 {
-  "_descricao": "Todos os intrusos com perfil oportunista",
-  "id": "perfil_oportunista",
-  "nivel": "medio",
   "mapa": {
     "nos": [
       "A1",
@@ -354,54 +351,13 @@
       "destino": "B6"
     }
   ],
-  "bens": [
-    {
-      "id": "BEM1",
-      "local": "C3",
-      "valor": 120
-    },
-    {
-      "id": "BEM2",
-      "local": "C4",
-      "valor": 180
-    },
-    {
-      "id": "BEM3",
-      "local": "D3",
-      "valor": 150
-    },
-    {
-      "id": "BEM4",
-      "local": "D4",
-      "valor": 200
-    }
-  ],
-  "saidas": [
-    "A6",
-    "F1"
-  ],
-  "recargas": [
-    {
-      "id": "R1",
-      "local": "B2",
-      "disponivel": true
-    },
-    {
-      "id": "R2",
-      "local": "D5",
-      "disponivel": true
-    },
-    {
-      "id": "R3",
-      "local": "E2",
-      "disponivel": true
-    }
-  ],
+  "id": "Cenario1",
   "drones": [
     {
-      "id": "DR1",
-      "posicao": "B2",
+      "perfil": "sentinela",
+      "posicao": "A1",
       "velocidade": 2,
+      "alcance_deteccao": 2,
       "energia_atual": 100,
       "energia_max": 100,
       "consumo_movimento": 2,
@@ -411,116 +367,38 @@
       "custo_voo": 2,
       "custo_parado": 0.5,
       "custo_recarga": 1,
-      "alcance_deteccao": 2
-    },
-    {
-      "id": "DR2",
-      "posicao": "E2",
-      "velocidade": 2,
-      "energia_atual": 100,
-      "energia_max": 100,
-      "consumo_movimento": 2,
-      "consumo_parado": 0.5,
-      "taxa_recarga": 10,
-      "custo_ativacao": 5,
-      "custo_voo": 2,
-      "custo_parado": 0.5,
-      "custo_recarga": 1,
-      "alcance_deteccao": 2
-    },
-    {
-      "id": "DR3",
-      "posicao": "B5",
-      "velocidade": 2,
-      "energia_atual": 100,
-      "energia_max": 100,
-      "consumo_movimento": 2,
-      "consumo_parado": 0.5,
-      "taxa_recarga": 10,
-      "custo_ativacao": 5,
-      "custo_voo": 2,
-      "custo_parado": 0.5,
-      "custo_recarga": 1,
-      "alcance_deteccao": 2
+      "id": "DR1"
     }
   ],
   "intrusos": [
     {
-      "id": "IN1",
-      "posicao": "A1",
-      "velocidade": 1,
-      "perfil": "oportunista",
-      "tempo_entrada": 0
-    },
-    {
-      "id": "IN2",
+      "perfil": "recolhedor",
       "posicao": "F6",
-      "velocidade": 2,
-      "perfil": "oportunista",
-      "tempo_entrada": 0
+      "velocidade": 1,
+      "alcance_deteccao": 2,
+      "tempo_entrada": 0,
+      "id": "IN1"
     }
   ],
-  "eventos": [
+  "bens": [
     {
-      "tempo": 4,
-      "tipo": "porta",
-      "origem": "B3",
-      "destino": "C3",
-      "aberta": true
-    },
-    {
-      "tempo": 12,
-      "tipo": "porta",
-      "origem": "B4",
-      "destino": "C4",
-      "aberta": false
-    },
-    {
-      "tempo": 20,
-      "tipo": "porta",
-      "origem": "C2",
-      "destino": "C3",
-      "aberta": false
-    },
-    {
-      "tempo": 28,
-      "tipo": "porta",
-      "origem": "D4",
-      "destino": "D5",
-      "aberta": false
-    },
-    {
-      "tempo": 36,
-      "tipo": "porta",
-      "origem": "E3",
-      "destino": "E4",
-      "aberta": true
-    },
-    {
-      "tempo": 44,
-      "tipo": "porta",
-      "origem": "E5",
-      "destino": "F5",
-      "aberta": true
-    },
-    {
-      "tempo": 52,
-      "tipo": "porta",
-      "origem": "B3",
-      "destino": "C3",
-      "aberta": false
-    },
-    {
-      "tempo": 60,
-      "tipo": "porta",
-      "origem": "B4",
-      "destino": "C4",
-      "aberta": true
+      "id": "BEM1",
+      "local": "C3",
+      "valor": 100
     }
   ],
+  "saidas": [
+    "A6"
+  ],
+  "recargas": [
+    {
+      "id": "R1",
+      "local": "F1",
+      "disponivel": true
+    }
+  ],
+  "eventos": [],
   "parametros": {
-    "passo_tempo": 1,
-    "duracao_maxima": 100,
-    "seed": 42
+    "duracao_maxima": 100
   }
 }

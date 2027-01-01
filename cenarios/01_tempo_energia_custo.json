@@ -1,5 +1,5 @@
 {
-  "_descricao": "Em perseguição direta, sem semente, comparar DFS (F-D-C-B-A) com A* de referência (F-E-A). O intruso chega ao bem em A no instante 3.",
+  "_descricao": "Ponto 1.4 do relatório. Em perseguição direta, sem semente, comparar DFS (F-D-C-B-A) com A* de referência (F-E-A). O intruso chega ao bem em A no instante 3.",
   "id": "tempo_energia_custo",
   "nivel": "facil",
   "mapa": {

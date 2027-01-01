@@ -17,8 +17,8 @@ VALORES = {"C3": 120, "C4": 180, "D3": 150, "D4": 200, "C5": 160, "D2": 140}
 BENS_MEDIO = ("C3", "C4", "D3", "D4")
 
 # (posição, velocidade, perfil, instante de entrada)
-INTRUSOS_MEDIO = (("A1", 1, "recolhedor", 0), ("F6", 2, "oportunista", 0))
-INTRUSOS_DIFICIL = (("A1", 2, "recolhedor", 0), ("F6", 2, "oportunista", 0),
+INTRUSOS_MEDIO = (("A1", 1, "recolhedor", 0), ("F6", 2, "cauteloso", 0))
+INTRUSOS_DIFICIL = (("A1", 2, "recolhedor", 0), ("F6", 2, "cauteloso", 0),
                     ("A3", 2, "recolhedor", 10))
 
 
@@ -83,7 +83,7 @@ def todos(base):
     for n in (1, 2, 3, 4):
         variante(f"drones_{n}", f"Número de drones: {n}", d=drones(DISPERSOS[:n]))
     variante("distribuicao_concentrada", "3 drones no mesmo nó", d=drones(CONCENTRADOS[:3]))
-    for perfil in ("recolhedor", "oportunista"):
+    for perfil in ("recolhedor", "cauteloso"):
         variante(f"perfil_{perfil}", f"Todos os intrusos com perfil {perfil}",
                  i=intrusos([(p, v, perfil, t) for p, v, _, t in INTRUSOS_MEDIO]))
     variante("bens_poucos", "2 bens", b=bens(("C4", "D4")))

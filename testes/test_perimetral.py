@@ -46,13 +46,21 @@ class TestPerimetral(unittest.TestCase):
         self.assertEqual(len(self.d.circuito), 8)
         self.assertTrue(self.d.tarefa.startswith("ronda"))
 
-    def test_persegue_e_muda_de_bem(self):
+    def test_persegue_e_retoma_a_ronda_do_bem_largado(self):
         self.s.executar(max_passos=23)
         self.assertEqual(self.d.alvo, "IN1")
         self.s.executar(max_passos=4)
+        self.assertTrue(self.s.ambiente.bens["BEM1"]["disponivel"])
+        self.assertEqual(self.d.bem_atribuido, "BEM1")
+        self.assertNotIn("B2", self.d.circuito)
+        self.assertIn(self.d.posicao, self.d.circuito)
+        self.assertTrue(self.d.tarefa.startswith("ronda BEM1"))
+
+    def test_muda_de_circuito_se_o_bem_continua_indisponivel(self):
+        self.s.ambiente.recolher_bem("BEM1", "B2")
+        self.s.passo()
         self.assertEqual(self.d.bem_atribuido, "BEM2")
         self.assertNotIn("B4", self.d.circuito)
-        self.assertIn(self.d.posicao, self.d.circuito)
         self.assertTrue(self.d.tarefa.startswith("ronda BEM2"))
 
     def test_recarga_e_reentrada_pelo_no_mais_proximo(self):

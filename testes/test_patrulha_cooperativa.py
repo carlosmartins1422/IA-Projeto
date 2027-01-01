@@ -120,6 +120,9 @@ class TestPatrulhaCooperativa(unittest.TestCase):
         s.percursos["DR2"] = []
         self.d2.destino_patrulha = None
         self.d1.alcance_deteccao = 1
+        # Com outro intruso ativo fora do alcance não se reforça o único alvo visível.
+        self.a.adicionar_ligacao("C", "D", 1)
+        s.intrusos["IN2"] = Intruso("IN2", "D", 1, "recolhedor")
         s.intrusos["IN1"] = Intruso("IN1", "C", 1, "recolhedor")
         s._atualizar_perseguicao()
         self.assertEqual(self.d1.alvo, "IN1")

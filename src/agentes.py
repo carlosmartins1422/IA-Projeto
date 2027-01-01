@@ -77,8 +77,8 @@ class Drone:
 
 PERFIS = {
         "recolhedor": {"max_bens": 2, "evita_drones": False},
-        "oportunista": {"max_bens": 1, "evita_drones": True},
-        "ambicioso": {"max_bens": 3, "evita_drones": False},
+        "cauteloso": {"max_bens": 1, "evita_drones": True},
+        "ganancioso": {"max_bens": 3, "evita_drones": False},
         "apressado": {"max_bens": 1, "evita_drones": False},
     }
 
@@ -105,6 +105,7 @@ class Intruso:
         
         
         self.bens_recolhidos = []
+        self.bens_largados = []  # Histórico da captura, separado da carga atual.
         self.estado = "ativo"
         self.tempo_entrada = tempo_entrada
 

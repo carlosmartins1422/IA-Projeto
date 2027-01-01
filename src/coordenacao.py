@@ -39,7 +39,7 @@ def custo_previsto_tarefa(drone, passos_voo, passos_espera=0):
 
 def saltos_ate(ambiente, origem, maximo):
     # BFS limitada: devolve {nó: nº de saltos} para todos os nós a <= 'maximo' saltos.
-    # Usa só ligações abertas (porta fechada/barreira ativa bloqueiam a deteção).
+    # O mapa recebido determina quais os obstáculos que bloqueiam a passagem.
     saltos = {origem: 0}
     fila = deque([origem])
     while fila:
@@ -94,10 +94,11 @@ class PerseguicaoDireta:
         # 1) Deteção: um intruso ativo é detetado se algum drone o vê dentro do seu alcance.
         ativos = {i.id: i for i in intrusos if i.estado == "ativo"}
         detetados = {}
+        voo = ambiente.mapa_voo()
         for drone in drones:
-            visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
+            visiveis = saltos_ate(voo, drone.posicao, drone.alcance_deteccao)
             for id_intruso, intruso in ativos.items():
-                posicao = posicao_observada(ambiente, intruso, visiveis, em_transito, self.conhecimento)
+                posicao = posicao_observada(voo, intruso, visiveis, em_transito, self.conhecimento)
                 if posicao is not None:
                     detetados[id_intruso] = posicao
 
@@ -139,8 +140,48 @@ class PerseguicaoDireta:
 
 
 
+def travessias_previstas(ambiente, caminho, velocidade, movimento=None):
+    """Intervalos relativos ao instante atual, incluindo a travessia em curso."""
+    tempo = 0
+    if movimento:
+        u, v = movimento["origem"], movimento["destino"]
+        tempo = movimento["tempo_restante"]
+        inicio = tempo - custo_aresta(ambiente.grafo[u][v], velocidade)
+        yield u, v, inicio, tempo
+    for u, v in zip(caminho, caminho[1:]):
+        if not ambiente.portas.get(frozenset((u, v)), True):
+            break
+        fim = tempo + custo_aresta(ambiente.grafo[u][v], velocidade)
+        yield u, v, tempo, fim
+        tempo = fim
+
+
+def preve_captura(fuga, voos):
+    """Compara os planos atuais com a rota estimada até à saída, sem barreira nova."""
+    chegadas = set()
+    corredores = {}
+    for u, v, inicio, fim in fuga:
+        chegadas.add((v, fim))
+        corredores.setdefault((u, v), []).append((inicio, fim))
+
+    for voo in voos:
+        for u, v, inicio, fim in voo:
+            if (v, fim) in chegadas:
+                return True
+            # Sentidos opostos: as travessias têm de coincidir no tempo.
+            for partida, chegada in corredores.get((v, u), ()):
+                if inicio < chegada and partida < fim:
+                    return True
+            # Mesmo sentido: o drone entra depois e chega primeiro.
+            for partida, chegada in corredores.get((u, v), ()):
+                if partida < inicio and fim < chegada:
+                    return True
+    return False
+
+
 class CoordenacaoCooperativa(PerseguicaoDireta):
     controla_barreiras = False
+    reforca_ultimo_intruso = True
 
     def __init__(self, algoritmo="astar", heuristica="referencia", peso=PESO_PADRAO):
         super().__init__(algoritmo, heuristica, peso)
@@ -152,7 +193,7 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
                        if plano["alvo"] != alvo}
 
     def avaliar_barreiras(self, ambiente, detetados, duracao_barreira, em_transito=None,
-                          apenas_chave=None):
+                          apenas_chave=None, voos=()):
         """Estima o atraso por alvo observado e barreira, sem alterar a missão.
 
         Os tempos contam a partir de agora. Mantemos os restantes obstáculos
@@ -170,6 +211,9 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
             chegada = movimento["tempo_restante"] if movimento else 0
             tempo_base = chegada + rota["custo"]
             caminho = rota["caminho"]
+            if voos and preve_captura(
+                    travessias_previstas(ambiente, caminho, velocidade, movimento), voos):
+                continue
 
             # Fechar uma ligação fora desta rota deixa o caminho mínimo intacto.
             for u, v in zip(caminho, caminho[1:]):
@@ -203,6 +247,7 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
     def escolher_barreira(self, ambiente, avaliacoes, margens, intercecoes):
         """Escolhe um par barreira/drone. As margens já descontam o regresso."""
         candidatos = []
+        voo = ambiente.mapa_voo()
         for avaliacao in avaliacoes:
             if avaliacao["beneficio"] < 2:
                 continue
@@ -210,7 +255,7 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
             if intercecoes.get(saida, float("inf")) <= avaliacao["tempo_sem_barreira"]:
                 continue
             for drone, margem in margens.items():
-                visiveis = saltos_ate(ambiente, drone.posicao, drone.alcance_deteccao)
+                visiveis = saltos_ate(voo, drone.posicao, drone.alcance_deteccao)
                 if avaliacao["origem"] in visiveis or avaliacao["destino"] in visiveis:
                     candidatos.append({**avaliacao, "drone": drone.id, "margem": margem})
 
@@ -270,6 +315,8 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
 
     def atribuir_intercetores(self, ambiente, livres, saidas_reservadas=()):
         planos = {}
+        if not livres or not ambiente.saidas:
+            return planos
         saidas_guardadas = set(saidas_reservadas)
 
         for alvo, posicao in sorted(self.conhecimento.items()):
@@ -315,7 +362,7 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
 
         return planos    
 
-    def decidir_todos(self, ambiente, drones, em_transito=()):
+    def decidir_todos(self, ambiente, drones, em_transito=(), *, ultimo_detetado=False):
         planos = {}
         alvos_reservados = set()
         saidas_reservadas = set()
@@ -337,19 +384,21 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
             else:
                 saidas_reservadas.add(plano["destino"])
 
-        # Atribuir perseguidores
-        perseguidores, livres = self.atribuir_perseguidores(
-            ambiente, drones, alvos_reservados
-        )
-
-        planos.update(perseguidores)
-
-        # Atribuir intercetores
-        intercetores = self.atribuir_intercetores(
-            ambiente, livres, saidas_reservadas
-        )
-
-        planos.update(intercetores)
+        if self.reforca_ultimo_intruso and ultimo_detetado:
+            # Reservar no máximo um intercetor, mantendo as travessias em curso.
+            livres = {d.id: d for d in drones}
+            if not saidas_reservadas and (alvos_reservados or len(livres) > 1):
+                planos.update(self.atribuir_intercetores(ambiente, livres))
+            for drone in livres.values():
+                plano = self.decidir(ambiente, drone)
+                if plano is not None:
+                    planos[drone.id] = {**plano, "drone": drone.id, "tipo": "perseguir"}
+        else:
+            perseguidores, livres = self.atribuir_perseguidores(
+                ambiente, drones, alvos_reservados
+            )
+            planos.update(perseguidores)
+            planos.update(self.atribuir_intercetores(ambiente, livres, saidas_reservadas))
 
         # Guardar as tarefas atuais
         self.planos = planos
@@ -359,6 +408,8 @@ class CoordenacaoCooperativa(PerseguicaoDireta):
 
 class CooperativaEconomica(CoordenacaoCooperativa):
     """Minimiza o custo adicional dentro da tolerância de chegada ao alvo."""
+
+    reforca_ultimo_intruso = False
 
     def __init__(self, algoritmo="astar", heuristica="referencia", peso=PESO_PADRAO,
                  tolerancia=2, poupanca_minima=1):

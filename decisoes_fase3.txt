@@ -34,8 +34,8 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
    -> tempo += 1 -> atualizar chegadas -> resolver encontros/recolha -> mostrar mapa.
    O mapa mostra quem acabou de chegar antes da próxima partida, sem adicionar espera.
 
-9) O alcance de deteção conta arestas abertas, não os seus comprimentos.
-   Portas fechadas e barreiras ativas bloqueiam essa passagem da deteção.
+9) O alcance de deteção conta arestas, independentemente do comprimento.
+   As portas fechadas bloqueiam a visão de todos. Só os drones veem por cima das barreiras ativas.
    A primeira deteção ocorre quando o drone e o intruso estão em nós.
    Se um drone detetar um intruso, todos ficam a conhecer a posição.
 
@@ -48,8 +48,8 @@ FASE 3 — DECISÕES (ponto 1: ciclo da simulação e movimento)
     A pista é esquecida quando um drone chega lá sem o encontrar, ou quando o
     intruso deixa de estar ativo.
 
-12) A captura ocorre no mesmo nó ou quando drone e intruso atravessam
-    a mesma aresta em sentidos opostos ao mesmo tempo.
+12) A captura ocorre no mesmo nó, quando o drone e o intruso se cruzam em
+    sentidos opostos ou quando o drone alcança o intruso por trás na mesma aresta.
     Se houver captura e saída no mesmo instante, a captura tem prioridade.
     O intruso passa a "capturado" ou "fugido" e o seu percurso é cancelado.
     O objeto fica guardado para estatísticas. O drone continua na missão.
@@ -86,7 +86,7 @@ Temos 2 tipos de perfis nos intrusos:
    ->ignora os drones, vai pelo caminho mais rapido
    ->escolhe a saida mais proxima
 
-   ->oportunista (cauteloso): So quer fugir com algum bem
+   ->cauteloso: So quer fugir com algum bem
    ->escolhe o bem que esta mais perto
    ->leva no maximo 1 bem e depois vai logo para a saida
    ->tenta contornar os drones que ve e se um tiver demasiado perto, foge mesmo se ainda nao tiver um bem. se ja tiver um bem foge com ele na mesma
@@ -94,7 +94,7 @@ Temos 2 tipos de perfis nos intrusos:
     
 -----
 
-18) Os drones continuam a seguir intrusos já detetados em arestas abertas com ambos os extremos ao alcance.
+18) Os drones seguem intrusos já detetados numa aresta se virem ambos os extremos e a porta estiver aberta, mesmo que uma barreira seja ativada durante a travessia.
 
 19) Com uma margem de 10%, o drone reserva a estação livre que exige menos energia para regressar e recarrega até aos 100%.
 
@@ -104,17 +104,19 @@ Temos 2 tipos de perfis nos intrusos:
 
 22) Se uma estação falhar, o drone conserva a carga, cancela a reserva e procura outro posto no próximo nó, aguardando se nenhum for acessível.
 
-23) Os drones sobrevoam barreiras ativas sem custo adicional. Portas fechadas bloqueiam todos e a deteção continua bloqueada por ambos os obstáculos.
+23) Os drones sobrevoam barreiras ativas sem custo adicional e usam o mapa de voo para calcular a deteção e a cobertura. Os intrusos usam o mapa terrestre.
 
 24) Cada drone pode ativar uma barreira ao alcance para um alvo detetado, sem cortar a evacuação. Gasta 5 de bateria, mantém o bloqueio até 5 passos e espera 10 passos entre ativações.
 
 25) As barreiras começam livres e só os drones as controlam. Os eventos do edifício afetam apenas portas e estações de recarga.
 
-26) A cooperativa com barreiras executa no máximo uma ativação por passo para um intruso observado, com atraso previsto de pelo menos 2 passos e sem interceção já prevista a tempo na saída. Privilegia o maior atraso e depois a maior margem de bateria.
+26) A cooperativa com barreiras executa no máximo uma ativação por passo para um intruso observado, com atraso previsto de pelo menos 2 passos. Dispensa a barreira se prever uma captura num nó ou corredor durante a fuga ou uma interceção a tempo na saída. Privilegia o maior atraso e depois a maior margem de bateria.
 
 27) A cada passo, se o alvo estiver visível e a barreira já não atrasar a fuga, o drone liberta-a. Sem nova observação, mantém o prazo original.
 
-28) A escolha entre BFS, DFS, custo uniforme, gulosa e A* aplica-se à perseguição e interceção pelos drones. Só a gulosa e o A* usam heurísticas.
+28) Os drones usam o algoritmo escolhido (BFS, DFS, UCS, Gulosa, A* ou Weighted A*) na perseguição, na interceção, no regresso do Sentinela e nas patrulhas do Guarda e do Explorador. A Gulosa, o A* e o Weighted A* usam a heurística selecionada.
+    O Perimetral usa UCS para chegar ao circuito e depois segue-o. Sem circuito, patrulha por cobertura com o algoritmo escolhido.
+    Para regressar à recarga, os drones usam Dijkstra para minimizar o consumo de energia. Os intrusos usam A* para procurar bens e fugir. Os drones também usam A* para prever a fuga e avaliar barreiras.
 
 29) O perfil define a patrulha e a estratégia define a reação aos intrusos. Por omissão, o drone é sentinela. O guarda tem um bem atribuído e um raio por defeito de 2 arestas.
 
@@ -139,3 +141,5 @@ Temos 2 tipos de perfis nos intrusos:
     Com todos os bens protegidos, há sucesso total se todos os intrusos que entraram
     forem capturados e sucesso parcial nos restantes casos. Sem bens aplica-se
     a mesma regra das capturas. Sem entradas não se atribui sucesso total.
+
+38) Na cooperativa e na cooperativa com barreiras, quando só resta um intruso ativo e visível, um drone interceta-o se chegar a tempo e os restantes disponíveis perseguem-no. Um drone sozinho persegue. A recarga mantém prioridade e a económica mantém a distribuição anterior.

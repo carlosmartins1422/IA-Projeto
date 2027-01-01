@@ -1,0 +1,61 @@
+{
+  "_descricao": "Exercício de procura de A até L. IN1 permanece imóvel e DR1 segue a rota inicial. Comparar os algoritmos com a heurística de referência.",
+  "id": "algoritmos_procura",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"],
+    "coordenadas": {
+      "A": [3, 0],
+      "B": [1, 1],
+      "C": [3, 1],
+      "D": [5, 1],
+      "E": [0, 2],
+      "F": [2, 2],
+      "G": [4, 2],
+      "H": [6, 2],
+      "I": [1, 3],
+      "J": [3, 3],
+      "K": [5, 3],
+      "L": [3, 4]
+    },
+    "arestas": [
+      {"origem": "A", "destino": "B", "comprimento": 8},
+      {"origem": "A", "destino": "C", "comprimento": 1},
+      {"origem": "A", "destino": "D", "comprimento": 8},
+      {"origem": "B", "destino": "E", "comprimento": 4},
+      {"origem": "B", "destino": "F", "comprimento": 2},
+      {"origem": "C", "destino": "F", "comprimento": 8},
+      {"origem": "C", "destino": "G", "comprimento": 1},
+      {"origem": "D", "destino": "G", "comprimento": 3},
+      {"origem": "D", "destino": "H", "comprimento": 4},
+      {"origem": "E", "destino": "I", "comprimento": 5},
+      {"origem": "F", "destino": "I", "comprimento": 4},
+      {"origem": "F", "destino": "J", "comprimento": 1},
+      {"origem": "G", "destino": "J", "comprimento": 6},
+      {"origem": "G", "destino": "K", "comprimento": 8},
+      {"origem": "H", "destino": "K", "comprimento": 2},
+      {"origem": "I", "destino": "L", "comprimento": 5},
+      {"origem": "J", "destino": "L", "comprimento": 5},
+      {"origem": "K", "destino": "L", "comprimento": 7}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [],
+  "saidas": [],
+  "entradas": ["L"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1", "posicao": "A", "perfil": "sentinela", "velocidade": 1,
+      "alcance_deteccao": 12, "energia_atual": 100, "energia_max": 100,
+      "consumo_movimento": 1, "consumo_parado": 0.5, "taxa_recarga": 10,
+      "custo_ativacao": 5, "custo_voo": 2, "custo_parado": 0.5, "custo_recarga": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "L", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 0}
+  ],
+  "eventos": [],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 80, "exercicio_procura": true}
+}

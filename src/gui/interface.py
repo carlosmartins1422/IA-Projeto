@@ -576,6 +576,8 @@ class Interface:
             b.pack(side="left",fill="x",expand=True,padx=2)
             self.abas[nome]=b
         self.frota = tk.Canvas(p,bg=CARD,highlightthickness=0,width=1,height=1)
+        self.scroll_frota = ttk.Scrollbar(p, command=self.frota.yview)
+        self.frota.configure(yscrollcommand=self.scroll_frota.set)
         self.frota.pack(fill="both",expand=True)
         self.frota.bind("<Configure>",lambda e:self.desenhar_agentes())
         self.frota.bind("<Button-1>",self.clicar_linha)
@@ -593,7 +595,13 @@ class Interface:
         if w<100:
             return
         intrusos = {k:i for k,i in s.intrusos.items() if i.tempo_entrada<=s.tempo}
-        altura_intruso = min(68, max(49, (h-70-66*len(s.drones))//max(1,len(intrusos))))
+        altura_drone, altura_intruso = 84, 66
+        total = 68 + altura_drone*len(s.drones) + altura_intruso*len(intrusos)
+        if total > h:
+            if not self.scroll_frota.winfo_manager():
+                self.scroll_frota.pack(side="right", fill="y", before=c)
+        else:
+            self.scroll_frota.pack_forget()
         y=0
         def linha(x,y,t,cor=TEXTO,size=12,bold=False,anchor="w"):
             c.create_text(x,y,text=t,fill=cor,font=fonte(size,bold),anchor=anchor)
@@ -603,7 +611,7 @@ class Interface:
             y+=34
             for k,a in grupo.items():
                 dr = k in s.drones
-                altura = 66 if dr else altura_intruso
+                altura = altura_drone if dr else altura_intruso
                 cor = cor_agente(s,k)
                 if k==self.foco:
                     c.create_rectangle(0,y,w,y+altura,fill=SELECAO,outline="")
@@ -612,7 +620,16 @@ class Interface:
                 linha(44,y+17,nome_agente(a),cor,13,True)
                 m=s.movimentos.get(k)
                 lugar = f"{m['origem']} → {m['destino']} · {m['tempo_restante']} p." if m else a.posicao
+                linha(44,y+53,f"Alcance {a.alcance_deteccao}  ·  Velocidade {a.velocidade:g}",TEXTO,11)
                 if dr:
+                    if a.bem_atribuido:
+                        detalhe = f"{a.bem_atribuido} · Raio {a.raio_patrulha}"
+                    elif a.perfil == "sentinela":
+                        detalhe = f"Posto {a.posicao_inicial}"
+                    else:
+                        vistos = sum(t is not None for t in s.ultima_observacao.values())
+                        detalhe = f"Equipa viu {vistos}/{len(s.ultima_observacao)} nós"
+                    linha(w-14,y+53,detalhe,MUTED,11,False,"e")
                     acao, destino = info_drone(s, a)
                     linha(w-14,y+17,lugar,MUTED,11,False,"e")
                     linha(44,y+35,acao,MUTED)
@@ -620,10 +637,11 @@ class Interface:
                         linha(w-14,y+35,f"Destino {destino}",MINT,12,True,"e")
                     carga = max(0,min(1,a.energia_atual/a.energia_max)) if a.energia_max else 0
                     barra = CIANO if a.estado=="a_carregar" else (VERMELHO if carga<.2 else MINT)
-                    c.create_rectangle(44,y+51,w-112,y+56,fill=BORDA,outline="")
-                    c.create_rectangle(44,y+51,44+(w-156)*carga,y+56,fill=barra,outline="")
-                    linha(w-14,y+53,f"{a.energia_atual:g} / {a.energia_max:g}",MUTED,11,True,"e")
+                    c.create_rectangle(44,y+69,w-112,y+74,fill=BORDA,outline="")
+                    c.create_rectangle(44,y+69,44+(w-156)*carga,y+74,fill=barra,outline="")
+                    linha(w-14,y+71,f"{a.energia_atual:g} / {a.energia_max:g}",MUTED,11,True,"e")
                 else:
+                    linha(w-14,y+53,f"Entrada T{a.tempo_entrada}",MUTED,11,False,"e")
                     if a.estado == "ativo":
                         linha(w-14,y+17,lugar,MUTED,11,False,"e")
                     rota = s.percursos.get(k)
@@ -631,6 +649,8 @@ class Interface:
                         acao = f"Capturado por {a.capturado_por}"
                     elif a.estado=="fugido":
                         acao = f"Fugiu por {a.posicao}"
+                    elif s.exercicio_procura:
+                        acao = "Alvo imóvel"
                     elif rota:
                         acao = ("Fugir por " if a.objetivo=="saida" else "Recolher em ")+rota[-1]
                     else:
@@ -639,7 +659,7 @@ class Interface:
                     linha(w-14,y+36,f"Bens  {len(a.bens_recolhidos)}/{a.max_bens}",OURO,11,True,"e")
                 y+=altura
                 c.create_line(15,y-1,w-15,y-1,fill=BORDA)
-        c.configure(scrollregion=(0,0,w,max(h,y+2)),yscrollincrement=20)
+        c.configure(scrollregion=(0,0,w,max(h,y)),yscrollincrement=10)
 
     def clicar_linha(self,e):
         for topo,base,k in self.linhas:

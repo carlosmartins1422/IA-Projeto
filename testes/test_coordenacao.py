@@ -4,10 +4,12 @@
 import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from ambiente import Ambiente
+from configuracao import criar
 from agentes import Drone, Intruso
 from coordenacao import (CoordenacaoCooperativa, CooperativaEconomica, PerseguicaoDireta,
                          custo_previsto_tarefa, saltos_ate)
@@ -244,6 +246,19 @@ class TestSaltos(unittest.TestCase):
     def test_limite_de_saltos(self):
         self.assertEqual(saltos_ate(linha(), "A", 2), {"A": 0, "B": 1, "C": 2})
 
+    def test_barreira_permite_detecao_e_seguimento_mas_porta_corta_ambos(self):
+        a = linha()
+        a.adicionar_barreira("C", "D", True)
+        p = PerseguicaoDireta()
+        d = drone("DR1", "B", alcance=2)
+        i = intruso("IN1", "D")
+        self.assertEqual(p.atualizar_conhecimento(a, [d], [i]), {"IN1": "D"})
+        movimento = {"IN1": {"origem": "D", "destino": "C", "tempo_restante": 1}}
+        self.assertEqual(p.atualizar_conhecimento(a, [d], [i], movimento), {"IN1": "C"})
+        a.alterar_porta("C", "D", False)
+        self.assertEqual(p.atualizar_conhecimento(a, [d], [i], movimento), {})
+        self.assertEqual(p.atualizar_conhecimento(a, [d], [i]), {})
+
     def test_porta_fechada_corta_alcance(self):
         a = linha()
         a.alterar_porta("C", "D", False)
@@ -433,6 +448,44 @@ class TestBeneficioBarreiras(unittest.TestCase):
         self.assertEqual(self.c.avaliar_barreiras(self.a, {}, 5), [])
         self.a.saidas.clear()
         self.assertEqual(self.avaliar(), [])
+
+
+class TestCenario14(unittest.TestCase):
+    def test_reforco_no_passo_oito(self):
+        caminho = Path(__file__).resolve().parents[1] / "cenarios/14_estrategias_de_coordenacao.json"
+        s = criar(caminho, "barreiras", "astar", "referencia")
+        s.executar(max_passos=8)
+        self.assertEqual(s.movimentos["DR2"]["destino"], "C2")
+        self.assertEqual({k: (v["tipo"], v["alvo"]) for k, v in s.estrategia.planos.items()},
+                         {"DR1": ("perseguir", "IN3"), "DR2": ("perseguir", "IN3"),
+                          "DR3": ("intercetar", "IN3")})
+
+    def test_sem_intercecao_e_excecao_economica(self):
+        for estrategia, quantidade in [(CoordenacaoCooperativa(), 3), (CooperativaEconomica(), 1)]:
+            with self.subTest(estrategia=type(estrategia).__name__):
+                a = linha()
+                a.adicionar_saida("E")
+                equipa = [drone(f"DR{i}", "A", alcance=4) for i in range(3)]
+                estrategia.atualizar_conhecimento(a, equipa, [intruso("IN1", "D")])
+                planos = estrategia.decidir_todos(a, equipa, ultimo_detetado=True)
+                self.assertEqual([p["tipo"] for p in planos.values() if p],
+                                 ["perseguir"] * quantidade)
+
+    def test_comparacao_do_relatorio(self):
+        caminho = Path(__file__).resolve().parents[1] / "cenarios/14_estrategias_de_coordenacao.json"
+        metricas = ("capturados", "fugidos", "bens_protegidos", "duracao", "custo_total")
+        esperados = {
+            "direta": (0, 3, 0, 12, 162),
+            "cooperativa": (2, 1, 2, 12, 157.5),
+            "barreiras": (3, 0, 3, 12, 157.5),
+            "economica": (1, 2, 1, 12, 140),
+        }
+        for modo, esperado in esperados.items():
+            with self.subTest(modo=modo):
+                sim = criar(caminho, modo, "astar", "referencia")
+                sim.executar()
+                resultados = sim.resultados()
+                self.assertEqual(tuple(resultados[k] for k in metricas), esperado)
 
 
 if __name__ == "__main__":

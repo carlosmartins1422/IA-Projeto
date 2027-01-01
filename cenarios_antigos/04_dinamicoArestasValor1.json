@@ -458,7 +458,7 @@
       "id": "IN2",
       "posicao": "C6",
       "velocidade": 3,
-      "perfil": "oportunista",
+      "perfil": "cauteloso",
       "bens_recolhidos": [],
       "estado": "ativo",
       "tempo_entrada": 0

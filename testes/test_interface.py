@@ -22,6 +22,28 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(terminal.registo, janela.sim.registo)
         self.assertEqual(terminal.resultados()["drones"], janela.sim.resultados()["drones"])
 
+    def test_exercicio_de_procura(self):
+        for algoritmo, caminho, tempo, nos in [
+                ("bfs", "ABEIL", 22, 9), ("dfs", "ABEIFCGDHKL", 46, 10),
+                ("ucs", "ACGJL", 13, 11), ("astar", "ACGJL", 13, 4),
+                ("gulosa", "ABFIL", 19, 4), ("wastar", "ACFJL", 15, 4)]:
+            with self.subTest(algoritmo=algoritmo):
+                m = Missao(CENARIOS / "02_algoritmos_procura.json", "cooperativa",
+                           algoritmo, "referencia", semente=4)
+                self.assertEqual(len(m.procuras), 1)
+                self.assertEqual(len(m.procuras[0][-1]), nos)
+                visitados = ["A"]
+                while m.avancar():
+                    self.assertEqual(m.sim.intrusos["IN1"].posicao, "L")
+                    self.assertNotIn("IN1", m.sim.movimentos)
+                    no = m.sim.drones["DR1"].posicao
+                    if no != visitados[-1]:
+                        visitados.append(no)
+                self.assertEqual(visitados, list(caminho))
+                self.assertEqual(m.sim.tempo, tempo)
+                self.assertEqual(m.sim.estrategia.n_pesquisas, 1)
+                self.assertEqual(m.sim.intrusos["IN1"].estado, "capturado")
+
     def test_percursos_do_exemplo_1_4(self):
         for algoritmo, percurso, passos, consumo, custo in [
                 ("dfs", ["F", "D", "C", "B", "A"], 4, 8, 13),
@@ -45,12 +67,12 @@ class TestInterface(unittest.TestCase):
         from agentes import Intruso
         from gui.agentes_gui import novo_intruso, validar_intruso
         primeiro = dict(novo_intruso(0), posicao="A8")
-        segundo = dict(novo_intruso(1), perfil="oportunista", posicao="H7",
+        segundo = dict(novo_intruso(1), perfil="cauteloso", posicao="H7",
                        velocidade="1,5", alcance_deteccao="3", tempo_entrada="12")
         nos = {"A8", "H7"}
         a, b = [Intruso(**validar_intruso(i, nos)) for i in (primeiro, segundo)]
         self.assertEqual((a.id, a.perfil, a.tempo_entrada), ("IN1", "recolhedor", 0))
-        self.assertEqual((b.id, b.perfil, b.tempo_entrada), ("IN2", "oportunista", 12))
+        self.assertEqual((b.id, b.perfil, b.tempo_entrada), ("IN2", "cauteloso", 12))
         self.assertEqual((b.posicao, b.velocidade, b.alcance_deteccao), ("H7", 1.5, 3))
 
     def test_campos_invalidos_do_intruso(self):
@@ -122,7 +144,7 @@ class TestInterface(unittest.TestCase):
     def test_nomes_intrusos(self):
         sim = Missao(CENARIOS_ANTIGOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
         self.assertEqual(nome_agente(sim.intrusos["IN1"]), "IN1 - Recolhedor")
-        self.assertEqual(nome_agente(sim.intrusos["IN2"]), "IN2 - Oportunista")
+        self.assertEqual(nome_agente(sim.intrusos["IN2"]), "IN2 - Cauteloso")
         sim.intrusos["IN1"].bens_recolhidos.append("BEM1")
         self.assertEqual(nome_agente(sim.intrusos["IN1"]), "IN1 - Recolhedor")
 
@@ -234,7 +256,7 @@ class TestGraficos(unittest.TestCase):
     def test_intrusos_mantem_perfil_apos_recolha(self):
         from gui.graficos import imagem_agente, VISTAS_INTRUSOS
         sim = Missao(CENARIOS_ANTIGOS / "09_recargas.json", "cooperativa", "astar", "referencia").sim
-        for ident, perfil in (("IN1", "ambicioso"), ("IN2", "apressado")):
+        for ident, perfil in (("IN1", "ganancioso"), ("IN2", "apressado")):
             sim.intrusos[ident].perfil = perfil
             self.assertEqual(imagem_agente(sim, ident), perfil)
             sim.intrusos[ident].bens_recolhidos.append("BEM1")
@@ -256,7 +278,7 @@ class TestGraficos(unittest.TestCase):
         sim.drones["DR1"].estado = "sem_energia"
         self.assertEqual(imagem_agente(sim, "DR1"), "sem_energia")
         self.assertEqual(imagem_agente(sim, "IN1"), "recolhedor")
-        self.assertEqual(imagem_agente(sim, "IN2"), "oportunista")
+        self.assertEqual(imagem_agente(sim, "IN2"), "cauteloso")
         sim.intrusos["IN1"].bens_recolhidos.append("BEM1")
         self.assertEqual(imagem_agente(sim, "IN1"), "com_bem")
 

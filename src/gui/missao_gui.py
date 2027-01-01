@@ -184,11 +184,12 @@ def alcance(sim, ident):
         return {}
     if ident in sim.drones and agente.estado != "disponivel":
         return {}
-    return saltos_ate(sim.ambiente, agente.posicao, agente.alcance_deteccao)
+    mapa = sim.ambiente.mapa_voo() if ident in sim.drones else sim.ambiente
+    return saltos_ate(mapa, agente.posicao, agente.alcance_deteccao)
 
 
 def perigo(sim, ident):
-    """Mesma vizinhança de risco usada pelo oportunista na última decisão."""
+    """Mesma vizinhança de risco usada pelo cauteloso na última decisão."""
     intruso = sim.intrusos.get(ident)
     if not intruso or not intruso.evita_drones or intruso.estado != "ativo":
         return set()
@@ -248,7 +249,7 @@ class Missao:
 
     @property
     def procuras(self):
-        return self.historico[self.indice][1]
+        return self.historico[0 if self.sim.exercicio_procura else self.indice][1]
 
     def avancar(self):
         if self.sim.terminou():

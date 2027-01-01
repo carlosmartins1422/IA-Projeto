@@ -125,7 +125,7 @@ class Ambiente:
         return chave in self.barreiras_temporarias or self.barreiras.get(chave, False)
 
     def mapa_voo(self):
-        """Vista para calcular movimentos de drones, sem alterar o mapa real."""
+        """Mapa de movimento e deteção dos drones, sem alterar o mapa terrestre."""
         # A cópia superficial partilha o grafo e as portas. Apenas as barreiras
         # deixam de contar como obstáculos e como risco para o percurso aéreo.
         voo = copy(self)

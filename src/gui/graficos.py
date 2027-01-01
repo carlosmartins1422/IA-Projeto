@@ -8,7 +8,7 @@ from agentes import PERFIS_DRONES
 PASTA = Path(__file__).resolve().parents[2] / "assets" / "futurista"
 TAMANHOS = (18, 22, 26, 32, 38, 44, 52, 62, 76)
 IMAGENS = (
-    "drone", "sem_energia", "recolhedor", "oportunista",
+    "drone", "sem_energia", "recolhedor", "cauteloso",
     "bem", "recarga", "avaria", "saida",
     "porta_fechada", "porta_aberta", "barreira_ativa", "barreira_livre",
     "piso", "parede", "a_carregar", "com_bem",
@@ -17,8 +17,8 @@ IMAGENS = (
 
 
 # Cada linha tem oito vistas, da direita em sentido horário.
-ORIENTAVEIS = ("drone", "recolhedor", "oportunista", "com_bem")
-VISTAS_INTRUSOS = ("ambicioso", "apressado", "ambicioso_com_bem", "apressado_com_bem")
+ORIENTAVEIS = ("drone", "recolhedor", "cauteloso", "com_bem")
+VISTAS_INTRUSOS = ("ganancioso", "apressado", "ganancioso_com_bem", "apressado_com_bem")
 
 
 def direcao(origem, destino):

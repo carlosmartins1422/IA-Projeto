@@ -7,8 +7,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agentes import Drone, Intruso
 from ambiente import Ambiente
-from gui.missao_gui import CENARIOS, CENARIOS_ANTIGOS, Missao
+from gui.missao_gui import CENARIOS, CENARIOS_ANTIGOS, Missao, alcance
 from configuracao import criar
+from coordenacao import preve_captura, travessias_previstas
 from simulacao import Simulacao
 
 
@@ -35,6 +36,15 @@ class TestBarreiras(unittest.TestCase):
     def instante(self, t):
         self.s.tempo = t
         self.s._aplicar_eventos()
+
+    def test_alcance_com_barreira_temporaria_e_assimetrico(self):
+        self.d.alcance_deteccao = self.i.alcance_deteccao = 1
+        self.ativar()
+        self.assertIn("B", alcance(self.s, "DR1"))
+        self.assertNotIn("A", alcance(self.s, "IN1"))
+        self.assertFalse(self.s._drones_visiveis(self.i))
+        self.assertNotIn("B", self.a.vizinhos("A"))
+        self.assertIn("B", self.a.mapa_voo().vizinhos("A"))
 
     def test_prazo_consumo_e_intervalo(self):
         self.ativar()
@@ -128,6 +138,71 @@ class TestBarreiras(unittest.TestCase):
                 self.assertFalse(any(sim.ambiente.barreira_ativa(k) for k in sim.ambiente.barreiras))
 
 
+class TestPrevisaoCaptura(unittest.TestCase):
+    cenario_13 = CENARIOS / "13_portas_e_barreiras.json"
+
+    def test_cenario_13_so_recupera_o_bem_com_barreira(self):
+        for modo in ("direta", "cooperativa", "economica", "barreiras"):
+            with self.subTest(modo=modo):
+                s = criar(self.cenario_13, modo, "astar", "referencia")
+                s.executar()
+                i = s.intrusos["IN1"]
+                ativacoes = [t for t, msg in s.registo if "ativou barreira" in msg]
+                if modo == "barreiras":
+                    self.assertEqual(ativacoes, [2])
+                    self.assertEqual((i.estado, i.posicao, i.tempo_resolucao), ("capturado", "B5", 10))
+                    self.assertEqual(i.bens_largados, ["BEM1"])
+                    self.assertTrue(s.ambiente.bens["BEM1"]["disponivel"])
+                    self.assertEqual(s.ambiente.bens["BEM1"]["local"], "B5")
+                else:
+                    self.assertEqual(ativacoes, [])
+                    self.assertEqual((i.estado, i.posicao, i.tempo_resolucao), ("fugido", "B6", 7))
+                    self.assertEqual(i.bens_recolhidos, ["BEM1"])
+
+    def test_dispensa_barreira_quando_o_desvio_permite_captura_em_b4(self):
+        # Com os dois corredores mais curtos, o drone chega a B4 a tempo.
+        dados = json.loads(self.cenario_13.read_text(encoding="utf-8"))
+        for aresta in dados["mapa"]["arestas"]:
+            if {aresta["origem"], aresta["destino"]} in ({"A4", "A5"}, {"A5", "B5"}):
+                aresta["comprimento"] = 1
+        s = criar(dados, "barreiras", "astar", "referencia")
+        s.executar()
+        self.assertFalse(any("ativou barreira" in msg for _, msg in s.registo))
+        self.assertIn((5, "IN1 capturado em B4"), s.registo)
+        self.assertEqual(s.drones["DR1"].proxima_ativacao_barreira, 0)
+
+    def test_encontro_exige_mesmo_no_e_instante(self):
+        fuga = [("A", "B", 0, 3), ("B", "C", 3, 5)]
+        primeiro = [("D", "B", 0, 2)]
+        segundo = [("E", "B", 0, 3)]
+        self.assertFalse(preve_captura(fuga, [primeiro]))
+        self.assertTrue(preve_captura(fuga, [primeiro, segundo]))
+
+    def test_cruzamento_exige_sobreposicao_das_travessias(self):
+        fuga = [("A", "B", 0, 3)]
+        self.assertTrue(preve_captura(fuga, [[("B", "A", 2, 4)]]))
+        self.assertFalse(preve_captura(fuga, [[("B", "A", 4, 6)]]))
+
+    def test_ultrapassagem_respeita_o_progresso_atual(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B", 8)
+        mov = {"origem": "A", "destino": "B", "tempo_restante": 3}
+        fuga = list(travessias_previstas(a, ["B"], 1, mov))
+        self.assertEqual(fuga, [("A", "B", -5, 3)])
+        for velocidade, captura in [(2, False), (4, True)]:
+            voo = travessias_previstas(a, ["A", "B"], velocidade)
+            self.assertEqual(preve_captura(fuga, [voo]), captura)
+
+    def test_porta_fechada_invalida_o_resto_do_plano(self):
+        a = Ambiente()
+        a.adicionar_ligacao("A", "B", 2)
+        a.adicionar_ligacao("B", "C", 1)
+        a.adicionar_porta("B", "C", False)
+        mov = {"origem": "A", "destino": "B", "tempo_restante": 1}
+        voo = list(travessias_previstas(a, ["B", "C"], 1, mov))
+        self.assertEqual(voo, [("A", "B", -1, 1)])
+
+
 class TestEscolhaBarreira(unittest.TestCase):
     def setUp(self):
         self.s = criar(CENARIOS_ANTIGOS / "08_barreiras.json", "cooperativa", "astar", "referencia")
@@ -195,7 +270,7 @@ class TestCooperativaComBarreiras(unittest.TestCase):
         self.assertIsNone(s.proposta_barreira)
         self.assertNotIn("B4", s.ambiente.vizinhos("B3"))
         self.assertIn("B4", s.ambiente.mapa_voo().vizinhos("B3"))
-        self.assertEqual(s.drones["DR2"].energia_atual, 100 - 5 - 0.5)
+        self.assertEqual(s.drones["DR2"].energia_atual, 100 - 5 - 4 * 2)
         self.assertEqual(s.drones["DR2"].proxima_ativacao_barreira, 11)
         self.assertTrue(any("ativou barreira" in msg for _, msg in s.alteracoes_do_passo))
         s.passo()
@@ -209,7 +284,7 @@ class TestCooperativaComBarreiras(unittest.TestCase):
                 s = criar(self.caminho, modo, "astar", "referencia")
                 s.executar()
                 ativacoes = [t for t, msg in s.registo if "ativou barreira" in msg]
-                self.assertEqual(ativacoes, [1, 9] if modo == "barreiras" else [])
+                self.assertEqual(ativacoes, [1] if modo == "barreiras" else [])
                 self.assertEqual(s.intrusos["IN1"].estado,
                                  "capturado" if modo == "barreiras" else "fugido")
                 self.assertFalse(s.ambiente.barreiras_temporarias)
@@ -225,8 +300,16 @@ class TestCooperativaComBarreiras(unittest.TestCase):
         self.assertEqual(m.sim.drones["DR2"].energia_atual, energia)
         self.assertTrue(m.sim.ambiente.barreiras_temporarias)
 
+    def cenario_sem_captura_precoce(self):
+        # Fazer o DR2 seguir por C2 para testar a reabertura sem capturar o IN1 em B3--C3.
+        dados = json.loads(self.caminho.read_text(encoding="utf-8"))
+        for aresta in dados["mapa"]["arestas"]:
+            if {aresta["origem"], aresta["destino"]} == {"C2", "C3"}:
+                aresta["comprimento"] = 1
+        return dados
+
     def test_liberta_durante_o_desvio_sem_repor_intervalo(self):
-        m = Missao(self.caminho, "barreiras", "astar", "referencia")
+        m = Missao(self.cenario_sem_captura_precoce(), "barreiras", "astar", "referencia")
         chave = frozenset(("B3", "B4"))
         for _ in range(4):
             m.avancar()
@@ -241,7 +324,7 @@ class TestCooperativaComBarreiras(unittest.TestCase):
         self.assertIn(chave, m.sim.ambiente.barreiras_temporarias)
 
     def test_sem_observacao_mantem_ate_ao_prazo(self):
-        s = criar(self.caminho, "barreiras", "astar", "referencia")
+        s = criar(self.cenario_sem_captura_precoce(), "barreiras", "astar", "referencia")
         s.executar(max_passos=2)
         for drone in s.drones.values():
             drone.alcance_deteccao = 0

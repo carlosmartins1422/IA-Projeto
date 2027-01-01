@@ -1,0 +1,61 @@
+{
+  "_descricao": "Ponto 2.1.1. Sem semente, com perseguição direta e A* de referência. DR1 vigia F, persegue IN1 (T2) e regressa ao posto em T7. Cinco intrusos entram entre T10 e T12.",
+  "id": "sentinela",
+  "nivel": "facil",
+  "mapa": {
+    "nos": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"],
+    "coordenadas": {
+      "A": [0, 0],
+      "B": [0, 1],
+      "C": [0, 2],
+      "D": [1, 2],
+      "E": [2, 2],
+      "F": [3, 2],
+      "G": [4, 2],
+      "H": [5, 2],
+      "I": [6, 2],
+      "J": [6, 1],
+      "K": [6, 0],
+      "L": [3, 0],
+      "M": [3, 3]
+    },
+    "arestas": [
+      {"origem": "A", "destino": "B", "comprimento": 1},
+      {"origem": "B", "destino": "C", "comprimento": 1},
+      {"origem": "C", "destino": "D", "comprimento": 1},
+      {"origem": "D", "destino": "E", "comprimento": 1},
+      {"origem": "E", "destino": "F", "comprimento": 1},
+      {"origem": "F", "destino": "G", "comprimento": 1},
+      {"origem": "G", "destino": "H", "comprimento": 1},
+      {"origem": "H", "destino": "I", "comprimento": 1},
+      {"origem": "I", "destino": "J", "comprimento": 1},
+      {"origem": "J", "destino": "K", "comprimento": 1},
+      {"origem": "F", "destino": "L", "comprimento": 1},
+      {"origem": "F", "destino": "M", "comprimento": 1}
+    ]
+  },
+  "portas": [],
+  "barreiras": [],
+  "bens": [{"id": "BEM1", "local": "M", "valor": 100}],
+  "saidas": ["L"],
+  "entradas": ["A", "K", "J", "C", "B"],
+  "recargas": [],
+  "drones": [
+    {
+      "id": "DR1", "posicao": "F", "perfil": "sentinela", "velocidade": 1,
+      "alcance_deteccao": 4, "energia_atual": 100, "energia_max": 100,
+      "consumo_movimento": 1, "consumo_parado": 0.5, "taxa_recarga": 10,
+      "custo_ativacao": 5, "custo_voo": 2, "custo_parado": 0.5, "custo_recarga": 1
+    }
+  ],
+  "intrusos": [
+    {"id": "IN1", "posicao": "A", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 2},
+    {"id": "IN2", "posicao": "K", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 10},
+    {"id": "IN3", "posicao": "J", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 10},
+    {"id": "IN4", "posicao": "C", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 10},
+    {"id": "IN5", "posicao": "B", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 11},
+    {"id": "IN6", "posicao": "A", "perfil": "recolhedor", "velocidade": 1, "tempo_entrada": 12}
+  ],
+  "eventos": [],
+  "parametros": {"passo_tempo": 1, "duracao_maxima": 25}
+}
